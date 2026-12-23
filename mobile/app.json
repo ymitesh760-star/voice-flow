@@ -1,0 +1,54 @@
+{
+  "expo": {
+    "name": "voice flow",
+    "slug": "voice-flow",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0C0C0E",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0C0C0E"
+    },
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.mitesh.voiceflow",
+      "backgroundColor": "#0C0C0E",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0C0C0E"
+      },
+      "permissions": [
+        "RECORD_AUDIO",
+        "SYSTEM_ALERT_WINDOW",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MICROPHONE",
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "com.mitesh.voiceflow",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "voice flow uses your microphone to transcribe speech via your Groq API key."
+      }
+    },
+    "plugins": [
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Allow voice flow to access your microphone for voice dictation."
+        }
+      ],
+      "expo-secure-store",
+      "./plugins/withVoiceFlowKeyboard",
+      "./plugins/withVoiceFlowBubble"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "4c240518-add5-423a-b6af-2c2ce1169606"
+      }
+    }
+  }
+}
