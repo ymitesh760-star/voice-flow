@@ -15,6 +15,7 @@
     "newArchEnabled": true,
     "android": {
       "package": "com.mitesh.voiceflow",
+      "versionCode": 2,
       "backgroundColor": "#0C0C0E",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
