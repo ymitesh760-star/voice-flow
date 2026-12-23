@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+ui/node_modules/
+
+# Build outputs
+ui/dist/
+ui/release/
+
+# Python virtual environments & bytecode
+engine/venv/
+engine/__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Secrets & environment files
+.env
+*.env
+ui/.env
+engine/.env
+!.env.example
+!ui/.env.example
+
+# Local databases & macOS metadata
+*.db
+*.sqlite
+*.sqlite3
+.DS_Store
