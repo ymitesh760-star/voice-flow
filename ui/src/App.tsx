@@ -113,9 +113,14 @@ export default function App() {
     const saved = localStorage.getItem(STORAGE_MODE_KEY);
     return saved === "formal" || saved === "code_prompt" ? saved : "casual";
   });
-  const [language, setLanguage] = useState<string>(
-    () => localStorage.getItem(STORAGE_LANG_KEY) || "auto"
-  );
+  const [language, setLanguage] = useState<string>(() => {
+    const saved = localStorage.getItem(STORAGE_LANG_KEY) || "auto";
+    if (saved === "hi" || saved === "hindi") {
+      localStorage.setItem(STORAGE_LANG_KEY, "hinglish");
+      return "hinglish";
+    }
+    return saved;
+  });
   const [engineMode, setEngineMode] = useState<TranscriptionEngine>(() =>
     localStorage.getItem(STORAGE_ENGINE_KEY) === "groq" ? "groq" : "local"
   );

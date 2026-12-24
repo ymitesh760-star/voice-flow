@@ -42,9 +42,10 @@ export function FloatingPillWindow() {
     const saved = localStorage.getItem(STORAGE_MODE_KEY);
     return saved === "formal" || saved === "code_prompt" ? saved : "casual";
   });
-  const [language, setLanguage] = useState<string>(
-    () => localStorage.getItem(STORAGE_LANG_KEY) || "auto"
-  );
+  const [language, setLanguage] = useState<string>(() => {
+    const saved = localStorage.getItem(STORAGE_LANG_KEY) || "auto";
+    return saved === "hi" || saved === "hindi" ? "hinglish" : saved;
+  });
   const [engineMode, setEngineMode] = useState<TranscriptionEngine>(() =>
     localStorage.getItem(STORAGE_ENGINE_KEY) === "groq" ? "groq" : "local"
   );

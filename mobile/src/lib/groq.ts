@@ -2,6 +2,47 @@ const GROQ_TRANSCRIBE_URL = "https://api.groq.com/openai/v1/audio/transcriptions
 const GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models";
 const GROQ_MODEL = "whisper-large-v3-turbo";
 
+const SILENCE_HALLUCINATIONS = new Set([
+  "thank you",
+  "thank you.",
+  "thanks for watching",
+  "thanks for watching.",
+  "thank you for watching",
+  "thank you for watching.",
+  "you",
+  "you.",
+  "bye",
+  "bye.",
+  "...",
+  ".",
+]);
+
+function isLikelyHallucination(data: any, rawText: string): boolean {
+  const cleaned = rawText.trim().toLowerCase();
+  if (!cleaned) return true;
+
+  const segments = Array.isArray(data?.segments) ? data.segments : [];
+  if (segments.length > 0) {
+    let totalNoSpeech = 0;
+    let totalLogProb = 0;
+    let maxCompression = 0;
+    for (const seg of segments) {
+      totalNoSpeech += Number(seg?.no_speech_prob ?? 0);
+      totalLogProb += Number(seg?.avg_logprob ?? 0);
+      const comp = Number(seg?.compression_ratio ?? 0);
+      if (comp > maxCompression) maxCompression = comp;
+    }
+    const avgNoSpeech = totalNoSpeech / segments.length;
+    const avgLogProb = totalLogProb / segments.length;
+
+    if (maxCompression > 2.4) return true;
+    if (avgNoSpeech > 0.65 && avgLogProb < -1.0) return true;
+    if (avgNoSpeech > 0.5 && SILENCE_HALLUCINATIONS.has(cleaned)) return true;
+  }
+
+  return false;
+}
+
 export async function testGroqKey(
   apiKey: string
 ): Promise<{ valid: boolean; message: string; latencyMs: number }> {
@@ -29,12 +70,75 @@ export async function testGroqKey(
   }
 }
 
+const DEVANAGARI_MAP: Record<string, string> = {
+  "अ": "a", "आ": "aa", "इ": "i", "ई": "ee", "उ": "u", "ऊ": "oo", "ऋ": "ri",
+  "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "अं": "an", "अः": "ah",
+  "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng",
+  "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "ny",
+  "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+  "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+  "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
+  "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh", "ष": "sh", "स": "s", "ह": "h",
+  "ळ": "l", "क्ष": "ksh", "ज्ञ": "gy", "त्र": "tr",
+  "ा": "a", "ि": "i", "ी": "ee", "ु": "u", "ू": "oo", "ृ": "ri",
+  "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ं": "n", "ँ": "n", "ः": "h",
+  "्": "", "।": ".", "़": "",
+};
+
+const PROPER_NOUN_CASING: [RegExp, string][] = [
+  [/\bvoice[- ]?flow\b/gi, "Voice Flow"],
+  [/\bgroq\b/gi, "Groq"],
+  [/\bwhisper\b/gi, "Whisper"],
+  [/\bsupabase\b/gi, "Supabase"],
+  [/\bvercel\b/gi, "Vercel"],
+  [/\bkharghar\b/gi, "Kharghar"],
+  [/\bmumbai\b/gi, "Mumbai"],
+  [/\bitm\s+skills\s+university\b/gi, "ITM Skills University"],
+];
+
+function transliterateDevanagariToRoman(input: string): string {
+  const hasDevanagari = /[\u0900-\u097F]/.test(input);
+  let out = input;
+  if (hasDevanagari) {
+    let roman = "";
+    for (let i = 0; i < input.length; i++) {
+      const ch = input[i];
+      roman += DEVANAGARI_MAP[ch] !== undefined ? DEVANAGARI_MAP[ch] : ch;
+    }
+    out = roman.replace(/\s+/g, " ").trim();
+  }
+  for (const [pattern, replacement] of PROPER_NOUN_CASING) {
+    out = out.replace(pattern, replacement);
+  }
+  return out;
+}
+
+function formatDetectedLabel(groqLang: string, hadDevanagari: boolean): string {
+  const l = (groqLang || "").trim().toLowerCase();
+  if (l === "german" || l === "de") return "DE";
+  if (l === "marathi" || l === "mr") return "MR";
+  if (l === "hindi" || l === "hi" || hadDevanagari) return "Hinglish";
+  if (l === "english" || l === "en") return "EN";
+  if (l === "spanish" || l === "es") return "ES";
+  if (l === "french" || l === "fr") return "FR";
+  if (l) return l.slice(0, 2).toUpperCase();
+  return "EN";
+}
+
+function applyProperCasing(input: string): string {
+  let out = input;
+  for (const [pattern, replacement] of PROPER_NOUN_CASING) {
+    out = out.replace(pattern, replacement);
+  }
+  return out;
+}
+
 export async function transcribeWithGroq(params: {
   uri: string;
   apiKey: string;
   language: string;
   vocabulary?: string;
-}): Promise<{ text: string; latencyMs: number }> {
+}): Promise<{ text: string; latencyMs: number; detectedLanguage: string }> {
   const key = params.apiKey.trim();
   if (!key) {
     throw new Error("Add your free Groq API key in Settings first.");
@@ -44,6 +148,10 @@ export async function transcribeWithGroq(params: {
     ? params.uri
     : `file://${params.uri}`;
 
+  const rawLang = (params.language || "auto").trim().toLowerCase();
+  const isAuto = rawLang === "auto";
+  const isHinglish = rawLang === "hinglish" || rawLang === "hi" || rawLang === "hindi";
+
   const form = new FormData();
   form.append("file", {
     uri: normalizedUri,
@@ -51,18 +159,23 @@ export async function transcribeWithGroq(params: {
     type: "audio/m4a",
   } as any);
   form.append("model", GROQ_MODEL);
-  form.append("response_format", "json");
+  form.append("response_format", "verbose_json");
   form.append("temperature", "0");
 
-  // Omit language for auto/hinglish so Whisper detects & preserves native script (Devanagari/Latin)
-  if (params.language && params.language !== "auto" && params.language !== "hinglish") {
-    form.append("language", params.language);
+  if (isHinglish) {
+    // Route Hinglish under the hood using Hindi acoustic model + custom vocabulary hints
+    form.append("language", "hi");
+    if (params.vocabulary && params.vocabulary.trim()) {
+      form.append("prompt", params.vocabulary.trim());
+    }
+  } else if (!isAuto) {
+    form.append("language", rawLang);
+    if (rawLang === "en" && params.vocabulary && params.vocabulary.trim()) {
+      form.append("prompt", params.vocabulary.trim());
+    }
   }
-  // Only attach English custom vocabulary prompt when English is explicitly selected
-  // so Marathi/Hindi/Auto-detect never bias toward English output.
-  if (params.language === "en" && params.vocabulary && params.vocabulary.trim()) {
-    form.append("prompt", params.vocabulary.trim());
-  }
+  // When isAuto === true: omit both `language` and `prompt` so Whisper auto-detects
+  // German, Marathi, English, and Hinglish without English bias.
 
   const start = Date.now();
   const res = await fetch(GROQ_TRANSCRIBE_URL, {
@@ -88,8 +201,46 @@ export async function transcribeWithGroq(params: {
   }
 
   const data = await res.json();
+  const rawText = String(data?.text || "").trim();
+  if (isLikelyHallucination(data, rawText)) {
+    return { text: "", latencyMs, detectedLanguage: "" };
+  }
+  const groqDetected = String(data?.language || "").trim().toLowerCase();
+  const hasDevanagari = /[\u0900-\u097F]/.test(rawText);
+
+  let finalText = rawText;
+  let detectedLanguage = formatDetectedLabel(groqDetected, hasDevanagari);
+
+  if (isHinglish) {
+    finalText = transliterateDevanagariToRoman(rawText);
+    detectedLanguage = "Hinglish";
+  } else if (isAuto) {
+    if (groqDetected === "german" || groqDetected === "de") {
+      // Keep German untouched
+      finalText = rawText;
+      detectedLanguage = "DE";
+    } else if (groqDetected === "marathi" || groqDetected === "mr") {
+      // Keep Marathi clean and intact
+      finalText = rawText;
+      detectedLanguage = "MR";
+    } else if (groqDetected === "hindi" || groqDetected === "hi" || hasDevanagari) {
+      // Hindi / code-switched Hinglish -> Roman Hinglish preserving English/tech terms
+      finalText = transliterateDevanagariToRoman(rawText);
+      detectedLanguage = "Hinglish";
+    } else {
+      finalText = applyProperCasing(rawText);
+      detectedLanguage = formatDetectedLabel(groqDetected, false);
+    }
+  } else if (rawLang === "en") {
+    finalText = applyProperCasing(rawText);
+    detectedLanguage = "EN";
+  } else if (rawLang === "mr") {
+    detectedLanguage = "MR";
+  }
+
   return {
-    text: String(data?.text || "").trim(),
+    text: finalText,
     latencyMs,
+    detectedLanguage,
   };
 }

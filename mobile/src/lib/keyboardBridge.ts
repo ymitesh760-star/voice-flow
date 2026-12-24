@@ -42,6 +42,15 @@ export async function syncKeyboardSettings(
   }
 }
 
+export async function syncHoldToTalk(enabled: boolean): Promise<void> {
+  if (Platform.OS !== "android" || !VoiceFlowPrefs?.syncHoldToTalk) return;
+  try {
+    await VoiceFlowPrefs.syncHoldToTalk(Boolean(enabled));
+  } catch (err) {
+    console.warn("[voice-flow] syncHoldToTalk error:", err);
+  }
+}
+
 export async function openKeyboardSettings(): Promise<void> {
   if (Platform.OS !== "android") return;
   try {

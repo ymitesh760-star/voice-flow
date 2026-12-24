@@ -51,6 +51,7 @@ import {
 import {
   getKeyboardDiagnostics,
   openKeyboardSettings,
+  syncHoldToTalk,
   syncKeyboardSettings,
 } from "./src/lib/keyboardBridge";
 import {
@@ -152,6 +153,7 @@ function VoiceFlowApp() {
   const [history, setHistory] = useState<TranscriptEntry[]>([]);
   const [latestText, setLatestText] = useState("");
   const [latestLatency, setLatestLatency] = useState<number | null>(null);
+  const [detectedLangLabel, setDetectedLangLabel] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [isRecording, setIsRecording] = useState(false);
@@ -174,6 +176,9 @@ function VoiceFlowApp() {
   const recordingRef = useRef<Audio.Recording | null>(null);
   const recordingLockRef = useRef(false);
   const audioModeReadyRef = useRef(false);
+  const recordingStartMsRef = useRef(0);
+  const peakMeterRef = useRef(0);
+  const meterSamplesRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const pressScale = useRef(new Animated.Value(1)).current;
@@ -220,6 +225,7 @@ function VoiceFlowApp() {
         setVocabularyState(savedVocab);
         setHoldToTalkState(savedHold);
         syncKeyboardSettings(savedKey, savedLang, savedOutMode, savedPunct);
+        syncHoldToTalk(savedHold);
         canDrawOverlays().then(setOverlayAllowed).catch(() => {});
         isBubbleRunning().then(setBubbleActive).catch(() => {});
         isAccessibilityEnabled().then(setAccessibilityOn).catch(() => {});
@@ -319,6 +325,7 @@ function VoiceFlowApp() {
     const next = !holdToTalk;
     setHoldToTalkState(next);
     await setHoldToTalkEnabled(next);
+    await syncHoldToTalk(next);
   };
 
   const handleExportHistory = async (format: "json" | "md") => {
@@ -405,6 +412,7 @@ function VoiceFlowApp() {
         vocabulary,
       });
       setPendingRetryUri(null);
+      setDetectedLangLabel(result.detectedLanguage);
       if (!result.text) {
         setStatusMsg("No speech detected.");
         return;
@@ -413,7 +421,7 @@ function VoiceFlowApp() {
       const entry: TranscriptEntry = {
         id: `${Date.now()}`,
         text: result.text,
-        language,
+        language: language === "auto" ? `auto·${result.detectedLanguage}` : language,
         latencyMs: result.latencyMs,
         createdAt: new Date().toISOString(),
       };
@@ -481,12 +489,21 @@ function VoiceFlowApp() {
       stopTimer();
       const rec = recordingRef.current;
       recordingRef.current = null;
+      const durationMs = Date.now() - recordingStartMsRef.current;
+      const peak = peakMeterRef.current;
+      const samples = meterSamplesRef.current;
       setIsRecording(false);
+      setMeterLevel(0);
       try {
         if (!rec) throw new Error("No active recording found.");
         await rec.stopAndUnloadAsync();
         const uri = rec.getURI();
         if (!uri) throw new Error("No audio recorded.");
+        // Pre-upload VAD / silence gate: skip ultra-short (<350ms) or silent captures
+        if (durationMs < 350 || (samples >= 3 && peak < 0.05)) {
+          setStatusMsg("No speech detected");
+          return;
+        }
         await transcribeUri(uri);
       } catch (err: any) {
         const msg = err?.message || "Failed to stop recording.";
@@ -542,11 +559,18 @@ function VoiceFlowApp() {
       });
       recording.setOnRecordingStatusUpdate((st) => {
         if (st.isRecording && typeof st.metering === "number") {
-          const norm = Math.max(0, Math.min(1, (st.metering + 60) / 60));
-          setMeterLevel(norm);
+          // Noise floor around -55 dB, non-linear sqrt boost for lively speech bounce
+          const raw = Math.max(0, Math.min(1, (st.metering + 55) / 55));
+          const curved = raw < 0.08 ? 0 : Math.sqrt(raw);
+          if (curved > peakMeterRef.current) peakMeterRef.current = curved;
+          meterSamplesRef.current += 1;
+          setMeterLevel((prev) => (curved > prev ? prev * 0.35 + curved * 0.65 : prev * 0.72));
         }
       });
-      recording.setProgressUpdateInterval(80);
+      recording.setProgressUpdateInterval(70);
+      recordingStartMsRef.current = Date.now();
+      peakMeterRef.current = 0;
+      meterSamplesRef.current = 0;
       recordingRef.current = recording;
       timerRef.current = setInterval(() => {
         setElapsedSec((s) => s + 1);
@@ -653,7 +677,11 @@ function VoiceFlowApp() {
                 </Text>
               </View>
               <Text style={[styles.statusStripText, { color: theme.muted }]}>
-                {latestLatency !== null ? `${latestLatency} ms` : "whisper-v3-turbo"}
+                {language === "auto" && detectedLangLabel
+                  ? `Auto · ${detectedLangLabel}${latestLatency !== null ? ` · ${latestLatency} ms` : ""}`
+                  : latestLatency !== null
+                  ? `${latestLatency} ms`
+                  : "whisper-v3-turbo"}
               </Text>
             </View>
 

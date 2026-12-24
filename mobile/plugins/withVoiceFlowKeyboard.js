@@ -421,6 +421,20 @@ class VoiceFlowPrefsModule(reactContext: ReactApplicationContext) :
     }
 
     @ReactMethod
+    fun syncHoldToTalk(enabled: Boolean, promise: Promise) {
+        try {
+            val prefs = reactApplicationContext.getSharedPreferences(
+                "voice_flow_prefs",
+                Context.MODE_PRIVATE
+            )
+            prefs.edit().putBoolean("hold_to_talk", enabled).apply()
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("PREFS_ERR", e.message, e)
+        }
+    }
+
+    @ReactMethod
     fun openInputMethodSettings(promise: Promise) {
         try {
             val intent = Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).apply {

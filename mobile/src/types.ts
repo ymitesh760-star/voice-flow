@@ -14,9 +14,8 @@ export interface TranscriptEntry {
 export const LANGUAGE_OPTIONS: LanguageOption[] = [
   { value: "auto", label: "Auto-detect" },
   { value: "en", label: "English" },
-  { value: "hi", label: "Hindi" },
   { value: "mr", label: "Marathi" },
-  { value: "hinglish", label: "Hinglish (EN + HI)" },
+  { value: "hinglish", label: "Hinglish (Roman)" },
   { value: "gu", label: "Gujarati" },
   { value: "bn", label: "Bengali" },
   { value: "ta", label: "Tamil" },

@@ -481,6 +481,19 @@ class TranscriberAdapter:
             if target_path.suffix.lower() == ".wav":
                 duration_ms = _wav_duration_ms(target_path)
 
+            # Pre-upload/pre-ASR duration gate: skip ultra-short (<350ms) clips cleanly
+            if 0 < duration_ms < 350:
+                elapsed_ms = (time.perf_counter() - start) * 1000.0
+                return {
+                    "raw_text": "",
+                    "processing_time_ms": round(elapsed_ms, 2),
+                    "duration_ms": duration_ms,
+                    "engine_used": "vad-gate",
+                    "model_loaded": self.model_loaded,
+                    "language_used": iso_lang or "auto",
+                    "notice": "No speech detected.",
+                }
+
             # Cloud BYOK path: Groq Whisper API (whisper-large-v3-turbo)
             if engine_mode == "groq":
                 send_bytes = target_path.read_bytes()

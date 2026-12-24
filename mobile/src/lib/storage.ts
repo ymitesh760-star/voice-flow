@@ -43,7 +43,13 @@ export async function setGroqApiKey(key: string): Promise<void> {
 }
 
 export async function getSavedLanguage(): Promise<string> {
-  return (await AsyncStorage.getItem(LANGUAGE_KEY)) || "auto";
+  const saved = (await AsyncStorage.getItem(LANGUAGE_KEY)) || "auto";
+  // Automatically migrate legacy Hindi selection to Roman Hinglish
+  if (saved === "hi" || saved === "hindi") {
+    await AsyncStorage.setItem(LANGUAGE_KEY, "hinglish");
+    return "hinglish";
+  }
+  return saved;
 }
 
 export async function setSavedLanguage(lang: string): Promise<void> {

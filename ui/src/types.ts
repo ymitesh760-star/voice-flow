@@ -22,8 +22,7 @@ export const LANGUAGE_GROUPS: LanguageGroup[] = [
       { value: "en-IN", label: "English (India)" },
       { value: "en-US", label: "English (US)" },
       { value: "en-GB", label: "English (UK)" },
-      { value: "hi", label: "Hindi" },
-      { value: "hinglish", label: "Hinglish / Mixed (English + Hindi)" },
+      { value: "hinglish", label: "Hinglish (Roman)" },
     ],
   },
   {

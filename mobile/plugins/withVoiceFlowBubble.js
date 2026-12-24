@@ -181,6 +181,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 class WaveformBubbleView(context: Context) : View(context) {
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -282,6 +283,9 @@ class VoiceFlowBubbleService : Service() {
     private var isRecording = false
     private var isTranscribing = false
     private var recordingSeconds = 0
+    private var recordingStartMs = 0L
+    private var peakAmplitude = 0f
+    private var ampSamples = 0
     private var lastTapTimeMs = 0L
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -294,19 +298,32 @@ class VoiceFlowBubbleService : Service() {
             val view = bubbleView ?: return
             if (isRecording || isTranscribing) {
                 if (isRecording) {
-                    val amp = try {
+                    val norm = try {
                         val raw = recorder?.maxAmplitude ?: 0
-                        (raw.toFloat() / 16000f).coerceIn(0f, 1f)
+                        // Noise floor so quiet rooms rest flat near 0, non-linear sqrt boost for speech
+                        if (raw <= 450) {
+                            0f
+                        } else {
+                            sqrt(((raw - 450).toFloat() / 22000f).coerceIn(0f, 1f))
+                        }
                     } catch (_: Exception) {
                         0f
                     }
-                    view.amplitude = view.amplitude * 0.55f + amp * 0.45f
+                    // Fast attack, smooth exponential decay
+                    if (norm > peakAmplitude) peakAmplitude = norm
+                    ampSamples += 1
+                    val prev = view.amplitude
+                    view.amplitude = if (norm > prev) {
+                        prev * 0.35f + norm * 0.65f
+                    } else {
+                        prev * 0.72f
+                    }
                 } else {
                     view.amplitude = 0f
                 }
-                view.phase += 0.38f
+                view.phase += 0.42f
                 view.invalidate()
-                mainHandler.postDelayed(this, 80L)
+                mainHandler.postDelayed(this, 70L)
             }
         }
     }
@@ -471,8 +488,17 @@ class VoiceFlowBubbleService : Service() {
         var initialTouchX = 0f
         var initialTouchY = 0f
         var moved = false
+        var startedByHold = false
+        val holdStartRunnable = Runnable {
+            if (!moved && !isRecording && !isTranscribing) {
+                startedByHold = true
+                startRecording()
+            }
+        }
 
         view.setOnTouchListener { _, event ->
+            val holdEnabled = getSharedPreferences("voice_flow_prefs", Context.MODE_PRIVATE)
+                .getBoolean("hold_to_talk", false)
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     initialX = lp.x
@@ -480,6 +506,10 @@ class VoiceFlowBubbleService : Service() {
                     initialTouchX = event.rawX
                     initialTouchY = event.rawY
                     moved = false
+                    startedByHold = false
+                    if (holdEnabled) {
+                        mainHandler.postDelayed(holdStartRunnable, 180L)
+                    }
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -487,6 +517,7 @@ class VoiceFlowBubbleService : Service() {
                     val dy = (event.rawY - initialTouchY).toInt()
                     if (abs(dx) > 10 || abs(dy) > 10) {
                         moved = true
+                        mainHandler.removeCallbacks(holdStartRunnable)
                         lp.x = initialX + dx
                         lp.y = initialY + dy
                         windowManager?.updateViewLayout(view, lp)
@@ -494,7 +525,12 @@ class VoiceFlowBubbleService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) {
+                    mainHandler.removeCallbacks(holdStartRunnable)
+                    if (holdEnabled && startedByHold) {
+                        startedByHold = false
+                        if (isRecording) stopAndTranscribe()
+                        true
+                    } else if (!moved) {
                         val now = System.currentTimeMillis()
                         if (now - lastTapTimeMs <= DOUBLE_TAP_WINDOW_MS) {
                             mainHandler.removeCallbacks(pendingSingleTapRunnable)
@@ -505,6 +541,7 @@ class VoiceFlowBubbleService : Service() {
                             mainHandler.removeCallbacks(pendingSingleTapRunnable)
                             mainHandler.postDelayed(pendingSingleTapRunnable, DOUBLE_TAP_WINDOW_MS)
                         }
+                        true
                     } else {
                         // Snap cleanly to nearest left/right screen edge
                         val screenW = resources.displayMetrics.widthPixels
@@ -512,7 +549,12 @@ class VoiceFlowBubbleService : Service() {
                         val maxX = (screenW - size - margin).coerceAtLeast(margin)
                         lp.x = if (lp.x > screenW / 2 - size / 2) maxX else margin
                         windowManager?.updateViewLayout(view, lp)
+                        true
                     }
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    mainHandler.removeCallbacks(holdStartRunnable)
+                    startedByHold = false
                     true
                 }
                 else -> false
@@ -598,6 +640,9 @@ class VoiceFlowBubbleService : Service() {
             recorder = rec
             isRecording = true
             recordingSeconds = 0
+            recordingStartMs = System.currentTimeMillis()
+            peakAmplitude = 0f
+            ampSamples = 0
             setBubbleState(1)
             mainHandler.postDelayed(timerRunnable, 1000L)
         } catch (e: Exception) {
@@ -638,6 +683,16 @@ class VoiceFlowBubbleService : Service() {
         val file = audioFile ?: run {
             setBubbleState(0)
             showToast("No audio captured")
+            return
+        }
+
+        // Pre-upload VAD / silence gate: skip ultra-short (<350ms) or silent captures
+        val durationMs = System.currentTimeMillis() - recordingStartMs
+        if (durationMs < 350L || (ampSamples >= 3 && peakAmplitude < 0.04f)) {
+            try { file.delete() } catch (_: Exception) {}
+            audioFile = null
+            setBubbleState(0)
+            showToast("No speech detected")
             return
         }
 
@@ -710,7 +765,7 @@ class VoiceFlowBubbleService : Service() {
             }
 
             addField("model", "whisper-large-v3-turbo")
-            addField("response_format", "json")
+            addField("response_format", "verbose_json")
             addField("temperature", "0")
 
             val langClean = language.trim().lowercase()
@@ -742,7 +797,32 @@ class VoiceFlowBubbleService : Service() {
         if (code !in 200..299) {
             throw RuntimeException("HTTP $code")
         }
-        return JSONObject(body).optString("text", "").trim()
+        val json = JSONObject(body)
+        val rawText = json.optString("text", "").trim()
+        if (rawText.isEmpty()) return ""
+
+        // Post-ASR confidence & hallucination gate
+        val segments = json.optJSONArray("segments")
+        if (segments != null && segments.length() > 0) {
+            var totalNoSpeech = 0.0
+            var totalLogProb = 0.0
+            var maxCompression = 0.0
+            for (i in 0 until segments.length()) {
+                val seg = segments.optJSONObject(i) ?: continue
+                totalNoSpeech += seg.optDouble("no_speech_prob", 0.0)
+                totalLogProb += seg.optDouble("avg_logprob", 0.0)
+                val comp = seg.optDouble("compression_ratio", 0.0)
+                if (comp > maxCompression) maxCompression = comp
+            }
+            val avgNoSpeech = totalNoSpeech / segments.length()
+            val avgLogProb = totalLogProb / segments.length()
+            if (maxCompression > 2.4) return ""
+            if (avgNoSpeech > 0.65 && avgLogProb < -1.0) return ""
+            val lower = rawText.lowercase()
+            val hallucinationSet = setOf("thank you", "thank you.", "thanks for watching", "thanks for watching.", "you", "you.", "bye", "bye.", "...", ".")
+            if (avgNoSpeech > 0.5 && lower in hallucinationSet) return ""
+        }
+        return rawText
     }
 
     override fun onDestroy() {
