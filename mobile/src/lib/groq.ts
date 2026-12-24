@@ -37,10 +37,35 @@ function isLikelyHallucination(data: any, rawText: string): boolean {
 
     if (maxCompression > 2.4) return true;
     if (avgNoSpeech > 0.65 && avgLogProb < -1.0) return true;
+    // Pillar 2 low-confidence guard: avoid forcing a wrong script on ambiguous audio
+    if (avgNoSpeech > 0.55 && avgLogProb < -0.85) return true;
     if (avgNoSpeech > 0.5 && SILENCE_HALLUCINATIONS.has(cleaned)) return true;
   }
 
   return false;
+}
+
+const MARATHI_MARKERS = [
+  "आहे",
+  "आहेत",
+  "नाही",
+  "माझे",
+  "माझं",
+  "माझा",
+  "तुझे",
+  "तुझं",
+  "मला",
+  "तुला",
+  "आणि",
+  "पण",
+  "कसं",
+  "कसा",
+  "कशी",
+  "ळ",
+];
+
+function hasMarathiMarkers(text: string): boolean {
+  return MARATHI_MARKERS.some((marker) => text.includes(marker));
 }
 
 export async function testGroqKey(
@@ -219,8 +244,8 @@ export async function transcribeWithGroq(params: {
       // Keep German untouched
       finalText = rawText;
       detectedLanguage = "DE";
-    } else if (groqDetected === "marathi" || groqDetected === "mr") {
-      // Keep Marathi clean and intact
+    } else if (groqDetected === "marathi" || groqDetected === "mr" || hasMarathiMarkers(rawText)) {
+      // Keep Marathi clean and intact (even if Whisper labeled it as Hindi)
       finalText = rawText;
       detectedLanguage = "MR";
     } else if (groqDetected === "hindi" || groqDetected === "hi" || hasDevanagari) {
