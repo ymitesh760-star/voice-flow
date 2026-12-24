@@ -286,6 +286,21 @@ export default function App() {
   }, [refreshHistory, refreshHealth, searchQuery]);
 
   useEffect(() => {
+    const unsubNav = window.voiceFlow?.onNavigate?.((target) => {
+      if (target === "home" || target === "history" || target === "dictionary" || target === "settings") {
+        setNav(target);
+      }
+    });
+    const unsubLang = window.voiceFlow?.onSetLanguage?.((lang) => {
+      handleLanguageChange(lang);
+    });
+    return () => {
+      unsubNav?.();
+      unsubLang?.();
+    };
+  }, []);
+
+  useEffect(() => {
     const t = window.setTimeout(() => {
       refreshHistory(searchQuery);
     }, 150);

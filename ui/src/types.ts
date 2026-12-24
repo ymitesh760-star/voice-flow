@@ -151,6 +151,9 @@ declare global {
       onToggleRecording: (cb: () => void) => () => void;
       onHotkeyTriggered: (cb: (payload: { hotkey: string }) => void) => () => void;
       onHistoryUpdated: (cb: () => void) => () => void;
+      onSetLanguage?: (cb: (lang: string) => void) => () => void;
+      onSetHoldToTalk?: (cb: (enabled: boolean) => void) => () => void;
+      onNavigate?: (cb: (target: string) => void) => () => void;
       notifyHistoryUpdated: () => void;
       resizePill: (width: number, height: number) => void;
       setPillBusy: (busy: boolean) => void;

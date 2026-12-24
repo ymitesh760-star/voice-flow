@@ -18,6 +18,21 @@ contextBridge.exposeInMainWorld("voiceFlow", {
     ipcRenderer.on("voice-flow:history-updated", handler);
     return () => ipcRenderer.removeListener("voice-flow:history-updated", handler);
   },
+  onSetLanguage: (cb) => {
+    const handler = (_evt, lang) => cb(String(lang || "auto"));
+    ipcRenderer.on("voice-flow:set-language", handler);
+    return () => ipcRenderer.removeListener("voice-flow:set-language", handler);
+  },
+  onSetHoldToTalk: (cb) => {
+    const handler = (_evt, enabled) => cb(Boolean(enabled));
+    ipcRenderer.on("voice-flow:set-hold-to-talk", handler);
+    return () => ipcRenderer.removeListener("voice-flow:set-hold-to-talk", handler);
+  },
+  onNavigate: (cb) => {
+    const handler = (_evt, target) => cb(String(target || "home"));
+    ipcRenderer.on("voice-flow:navigate", handler);
+    return () => ipcRenderer.removeListener("voice-flow:navigate", handler);
+  },
   notifyHistoryUpdated: () => ipcRenderer.send("voice-flow:history-updated"),
   resizePill: (width, height) => ipcRenderer.send("voice-flow:resize-pill", { width, height }),
   setPillBusy: (busy) => ipcRenderer.send("voice-flow:pill-busy", Boolean(busy)),

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Square, X } from "lucide-react";
 import type { DictationPhase, PolishMode, TranscriptionEngine } from "../types";
@@ -51,6 +51,21 @@ export function FloatingPillWindow() {
   );
 
   const recorder = useVoiceRecorder();
+  const lastTapRef = useRef(0);
+  const singleTapTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const unsubLang = window.voiceFlow?.onSetLanguage?.((lang) => {
+      setLanguage(lang);
+      localStorage.setItem(STORAGE_LANG_KEY, lang);
+    });
+    return () => {
+      unsubLang?.();
+      if (singleTapTimerRef.current !== null) {
+        window.clearTimeout(singleTapTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     window.voiceFlow?.setPillBusy(phase !== "idle");
@@ -160,6 +175,30 @@ export function FloatingPillWindow() {
     }
   }, [phase, recorder, flashError]);
 
+  const handleIdleTap = useCallback(() => {
+    const now = Date.now();
+    if (now - lastTapRef.current <= 260) {
+      if (singleTapTimerRef.current !== null) {
+        window.clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+      lastTapRef.current = 0;
+      // Double-tap cleanly cancels any active capture and hides the floating pill
+      if (recorder.isRecording) recorder.cancelRecording();
+      setPhase("idle");
+      window.voiceFlow?.togglePill();
+      return;
+    }
+    lastTapRef.current = now;
+    if (singleTapTimerRef.current !== null) {
+      window.clearTimeout(singleTapTimerRef.current);
+    }
+    singleTapTimerRef.current = window.setTimeout(() => {
+      singleTapTimerRef.current = null;
+      handleStart();
+    }, 260);
+  }, [recorder, handleStart]);
+
   const handleCancel = useCallback(() => {
     recorder.cancelRecording();
     setPhase("idle");
@@ -213,8 +252,8 @@ export function FloatingPillWindow() {
             <motion.button
               key="idle"
               type="button"
-              onClick={handleStart}
-              title={`Dictate (⌥ Space) · ${engineMode === "groq" ? "Groq Cloud" : "MLX Local"}`}
+              onClick={handleIdleTap}
+              title={`Tap to dictate · Double-tap to hide (${engineMode === "groq" ? "Groq Cloud" : "MLX Local"})`}
               initial={{ opacity: 0, scale: 0.85 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.85 }}

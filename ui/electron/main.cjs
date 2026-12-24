@@ -24,6 +24,8 @@ let isPollInFlight = false;
 let isPillBusy = false;
 let pillManuallyHidden = false;
 let smartAutoHide = true;
+let holdToTalkEnabled = false;
+let selectedLanguage = "auto";
 
 const isDev = !app.isPackaged;
 const DEV_URL = "http://localhost:5173";
@@ -91,8 +93,14 @@ function loadPrefs() {
     if (typeof data.smartAutoHide === "boolean") {
       smartAutoHide = data.smartAutoHide;
     }
+    if (typeof data.holdToTalkEnabled === "boolean") {
+      holdToTalkEnabled = data.holdToTalkEnabled;
+    }
+    if (typeof data.selectedLanguage === "string" && data.selectedLanguage) {
+      selectedLanguage = data.selectedLanguage;
+    }
   } catch {
-    // keep default true
+    // keep defaults
   }
 }
 
@@ -100,11 +108,30 @@ function savePrefs() {
   try {
     fs.writeFileSync(
       getPrefsFilePath(),
-      JSON.stringify({ smartAutoHide }),
+      JSON.stringify({ smartAutoHide, holdToTalkEnabled, selectedLanguage }),
       "utf8"
     );
   } catch {
     // ignore
+  }
+}
+
+function broadcast(channel, payload) {
+  if (pillWindow && !pillWindow.isDestroyed()) {
+    pillWindow.webContents.send(channel, payload);
+  }
+  if (hubWindow && !hubWindow.isDestroyed()) {
+    hubWindow.webContents.send(channel, payload);
+  }
+}
+
+function openHubAndNavigate(target) {
+  const win = createHubWindow();
+  const send = () => win.webContents.send("voice-flow:navigate", target);
+  if (win.webContents.isLoading()) {
+    win.webContents.once("did-finish-load", send);
+  } else {
+    send();
   }
 }
 
@@ -510,14 +537,20 @@ function createTray() {
   tray.setTitle("VF");
   tray.setToolTip("voice-flow");
 
+  const setLang = (lang) => {
+    selectedLanguage = lang;
+    savePrefs();
+    broadcast("voice-flow:set-language", lang);
+  };
+
   const buildMenu = () =>
     Menu.buildFromTemplate([
       {
-        label: "Toggle Dictation (⌥ Space)",
+        label: "Start / Stop Dictation (⌥ Space)",
         click: () => triggerDictation(),
       },
       {
-        label: "Show/Hide Floating Mic",
+        label: "Toggle Floating Pill",
         click: () => {
           if (!pillWindow || pillWindow.isDestroyed()) {
             pillManuallyHidden = false;
@@ -531,6 +564,46 @@ function createTray() {
             showPillSmooth();
           }
         },
+      },
+      { type: "separator" },
+      {
+        label: "Hold-to-Talk",
+        type: "checkbox",
+        checked: holdToTalkEnabled,
+        click: (menuItem) => {
+          holdToTalkEnabled = menuItem.checked;
+          savePrefs();
+          broadcast("voice-flow:set-hold-to-talk", holdToTalkEnabled);
+        },
+      },
+      {
+        label: "Language",
+        submenu: [
+          {
+            label: "Auto-detect",
+            type: "radio",
+            checked: selectedLanguage === "auto",
+            click: () => setLang("auto"),
+          },
+          {
+            label: "Hinglish (Roman)",
+            type: "radio",
+            checked: selectedLanguage === "hinglish",
+            click: () => setLang("hinglish"),
+          },
+          {
+            label: "English",
+            type: "radio",
+            checked: selectedLanguage === "en-IN",
+            click: () => setLang("en-IN"),
+          },
+          {
+            label: "Marathi",
+            type: "radio",
+            checked: selectedLanguage === "mr",
+            click: () => setLang("mr"),
+          },
+        ],
       },
       {
         label: "Smart Auto-Hide",
@@ -554,7 +627,15 @@ function createTray() {
       { type: "separator" },
       {
         label: "Open Control Hub",
-        click: () => createHubWindow(),
+        click: () => openHubAndNavigate("home"),
+      },
+      {
+        label: "Open History",
+        click: () => openHubAndNavigate("history"),
+      },
+      {
+        label: "Open Settings",
+        click: () => openHubAndNavigate("settings"),
       },
       { type: "separator" },
       {
