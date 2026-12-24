@@ -532,13 +532,18 @@ class TranscriberAdapter:
                 result = self._mlx_whisper.transcribe(str(target_path), **mlx_kwargs)
                 text = str(result.get("text", "")).strip()
                 elapsed_ms = (time.perf_counter() - start) * 1000.0
+                detected = str(result.get("language") or iso_lang or "auto")
+                print(
+                    f"[voice-flow] telemetry engine_used=mlx-whisper detected_lang={detected} latency_ms={round(elapsed_ms, 1)}",
+                    flush=True,
+                )
                 return {
                     "raw_text": text,
                     "processing_time_ms": round(elapsed_ms, 2),
                     "duration_ms": duration_ms,
                     "engine_used": "mlx-whisper",
                     "model_loaded": True,
-                    "language_used": iso_lang or "auto",
+                    "language_used": detected,
                     "notice": None,
                 }
 

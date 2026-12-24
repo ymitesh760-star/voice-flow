@@ -222,13 +222,36 @@ export async function transcribeWithGroq(params: {
   // German, Marathi, English, and Hinglish without English bias.
 
   const start = Date.now();
-  const res = await fetch(GROQ_TRANSCRIBE_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${key}`,
-    },
-    body: form,
-  });
+  let res: Response | null = null;
+  let lastErr: any = null;
+
+  // Lightweight 1-retry backoff only for transient network / 5xx errors
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      res = await fetch(GROQ_TRANSCRIBE_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+        },
+        body: form,
+      });
+      if (res.status >= 500 && attempt === 0) {
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
+      }
+      break;
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
+      }
+    }
+  }
+
+  if (!res) {
+    throw new Error(lastErr?.message || "Network error contacting Groq.");
+  }
 
   const latencyMs = Date.now() - start;
   if (!res.ok) {
@@ -281,6 +304,10 @@ export async function transcribeWithGroq(params: {
   } else if (rawLang === "mr") {
     detectedLanguage = "MR";
   }
+
+  console.log(
+    `[voice-flow] engine=groq-whisper detected_lang=${detectedLanguage || "none"} latency_ms=${latencyMs}`
+  );
 
   return {
     text: finalText,
