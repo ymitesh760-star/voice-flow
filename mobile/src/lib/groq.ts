@@ -33,6 +33,7 @@ export async function transcribeWithGroq(params: {
   uri: string;
   apiKey: string;
   language: string;
+  vocabulary?: string;
 }): Promise<{ text: string; latencyMs: number }> {
   const key = params.apiKey.trim();
   if (!key) {
@@ -56,6 +57,11 @@ export async function transcribeWithGroq(params: {
   // Omit language for auto/hinglish so Whisper detects & preserves native script (Devanagari/Latin)
   if (params.language && params.language !== "auto" && params.language !== "hinglish") {
     form.append("language", params.language);
+  }
+  // Only attach English custom vocabulary prompt when English is explicitly selected
+  // so Marathi/Hindi/Auto-detect never bias toward English output.
+  if (params.language === "en" && params.vocabulary && params.vocabulary.trim()) {
+    form.append("prompt", params.vocabulary.trim());
   }
 
   const start = Date.now();

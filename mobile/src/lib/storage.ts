@@ -8,6 +8,11 @@ const HISTORY_KEY = "voice_flow_history";
 const OUTPUT_MODE_KEY = "voice_flow_output_mode";
 const CLEAN_PUNCT_KEY = "voice_flow_clean_punctuation";
 const THEME_MODE_KEY = "voice_flow_theme_mode";
+const VOCAB_KEY = "voice_flow_custom_vocabulary";
+const HOLD_TO_TALK_KEY = "voice_flow_hold_to_talk";
+
+export const DEFAULT_VOCABULARY =
+  "voice-flow, Groq, Whisper, Supabase, Vercel, Kharghar, Mumbai, Marathi, Hinglish";
 
 export type OutputMode = "auto_paste" | "copy_only";
 export type ThemeMode = "system" | "dark" | "light";
@@ -84,4 +89,22 @@ export async function getThemeMode(): Promise<ThemeMode> {
 
 export async function setThemeMode(mode: ThemeMode): Promise<void> {
   await AsyncStorage.setItem(THEME_MODE_KEY, mode);
+}
+
+export async function getCustomVocabulary(): Promise<string> {
+  const val = await AsyncStorage.getItem(VOCAB_KEY);
+  return val !== null ? val : DEFAULT_VOCABULARY;
+}
+
+export async function setCustomVocabulary(vocab: string): Promise<void> {
+  await AsyncStorage.setItem(VOCAB_KEY, vocab.trim());
+}
+
+export async function getHoldToTalkEnabled(): Promise<boolean> {
+  const val = await AsyncStorage.getItem(HOLD_TO_TALK_KEY);
+  return val === "true";
+}
+
+export async function setHoldToTalkEnabled(enabled: boolean): Promise<void> {
+  await AsyncStorage.setItem(HOLD_TO_TALK_KEY, String(enabled));
 }

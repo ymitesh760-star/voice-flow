@@ -28,15 +28,20 @@ import * as Clipboard from "expo-clipboard";
 import { LANGUAGE_OPTIONS, type TranscriptEntry } from "./src/types";
 import { testGroqKey, transcribeWithGroq } from "./src/lib/groq";
 import {
+  DEFAULT_VOCABULARY,
   getCleanPunctuation,
+  getCustomVocabulary,
   getGroqApiKey,
   getHistory,
+  getHoldToTalkEnabled,
   getOutputMode,
   getSavedLanguage,
   getThemeMode,
   saveHistory,
   setCleanPunctuation,
+  setCustomVocabulary,
   setGroqApiKey,
+  setHoldToTalkEnabled,
   setOutputMode,
   setSavedLanguage,
   setThemeMode,
@@ -161,6 +166,9 @@ function VoiceFlowApp() {
   const [accessibilityOn, setAccessibilityOn] = useState(false);
   const [outputMode, setOutputModeState] = useState<OutputMode>("auto_paste");
   const [cleanPunct, setCleanPunctState] = useState(true);
+  const [vocabulary, setVocabularyState] = useState(DEFAULT_VOCABULARY);
+  const [holdToTalk, setHoldToTalkState] = useState(false);
+  const [meterLevel, setMeterLevel] = useState(0);
   const [pendingRetryUri, setPendingRetryUri] = useState<string | null>(null);
 
   const recordingRef = useRef<Audio.Recording | null>(null);
@@ -190,6 +198,8 @@ function VoiceFlowApp() {
           savedOutMode,
           savedPunct,
           savedTheme,
+          savedVocab,
+          savedHold,
         ] = await Promise.all([
           getGroqApiKey(),
           getSavedLanguage(),
@@ -197,6 +207,8 @@ function VoiceFlowApp() {
           getOutputMode(),
           getCleanPunctuation(),
           getThemeMode(),
+          getCustomVocabulary(),
+          getHoldToTalkEnabled(),
         ]);
         setApiKey(savedKey);
         setKeyInput(savedKey);
@@ -205,6 +217,8 @@ function VoiceFlowApp() {
         setOutputModeState(savedOutMode);
         setCleanPunctState(savedPunct);
         setThemeModeState(savedTheme);
+        setVocabularyState(savedVocab);
+        setHoldToTalkState(savedHold);
         syncKeyboardSettings(savedKey, savedLang, savedOutMode, savedPunct);
         canDrawOverlays().then(setOverlayAllowed).catch(() => {});
         isBubbleRunning().then(setBubbleActive).catch(() => {});
@@ -296,6 +310,37 @@ function VoiceFlowApp() {
     await syncKeyboardSettings(apiKey, language, outputMode, next);
   };
 
+  const handleSaveVocabulary = async (val: string) => {
+    setVocabularyState(val);
+    await setCustomVocabulary(val);
+  };
+
+  const handleToggleHoldToTalk = async () => {
+    const next = !holdToTalk;
+    setHoldToTalkState(next);
+    await setHoldToTalkEnabled(next);
+  };
+
+  const handleExportHistory = async (format: "json" | "md") => {
+    if (history.length === 0) {
+      Alert.alert("Nothing to Export", "Record a transcript first.");
+      return;
+    }
+    const content =
+      format === "json"
+        ? JSON.stringify(history, null, 2)
+        : history
+            .map(
+              (item) =>
+                `- **${new Date(item.createdAt).toLocaleString()}** (${item.language}, ${item.latencyMs} ms)\n  ${item.text}`
+            )
+            .join("\n\n");
+    await Share.share({
+      title: format === "json" ? "voice-flow-history.json" : "voice-flow-history.md",
+      message: content,
+    }).catch((err) => console.warn("[voice-flow] export failed:", err));
+  };
+
   const handleSaveKey = async () => {
     const clean = keyInput.trim();
     try {
@@ -353,7 +398,12 @@ function VoiceFlowApp() {
         throw new Error("Add your free Groq API key in Settings first.");
       }
       console.log("[voice-flow] transcribing:", uri, "lang:", language);
-      const result = await transcribeWithGroq({ uri, apiKey: key, language });
+      const result = await transcribeWithGroq({
+        uri,
+        apiKey: key,
+        language,
+        vocabulary,
+      });
       setPendingRetryUri(null);
       if (!result.text) {
         setStatusMsg("No speech detected.");
@@ -395,6 +445,9 @@ function VoiceFlowApp() {
       speed: 40,
       bounciness: 6,
     }).start();
+    if (holdToTalk && !isRecording && !isTranscribing) {
+      handleToggleRecord();
+    }
   };
 
   const handlePressOut = () => {
@@ -404,6 +457,9 @@ function VoiceFlowApp() {
       speed: 28,
       bounciness: 8,
     }).start();
+    if (holdToTalk && isRecording && !isTranscribing) {
+      handleToggleRecord();
+    }
   };
 
   const handleToggleRecord = async () => {
@@ -480,9 +536,17 @@ function VoiceFlowApp() {
         audioModeReadyRef.current = true;
       }
 
-      const { recording } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY
-      );
+      const { recording } = await Audio.Recording.createAsync({
+        ...Audio.RecordingOptionsPresets.HIGH_QUALITY,
+        isMeteringEnabled: true,
+      });
+      recording.setOnRecordingStatusUpdate((st) => {
+        if (st.isRecording && typeof st.metering === "number") {
+          const norm = Math.max(0, Math.min(1, (st.metering + 60) / 60));
+          setMeterLevel(norm);
+        }
+      });
+      recording.setProgressUpdateInterval(80);
       recordingRef.current = recording;
       timerRef.current = setInterval(() => {
         setElapsedSec((s) => s + 1);
@@ -595,7 +659,7 @@ function VoiceFlowApp() {
 
             {/* Single Unified Pressable wrapping Orb, Timer Pill & Label */}
             <Pressable
-              onPress={handleToggleRecord}
+              onPress={holdToTalk ? undefined : handleToggleRecord}
               onPressIn={handlePressIn}
               onPressOut={handlePressOut}
               disabled={isTranscribing}
@@ -660,23 +724,29 @@ function VoiceFlowApp() {
                   ]}
                 >
                   <View style={styles.eqRow}>
-                    {[10, 18, 28, 20, 32, 22, 16, 26, 14].map((h, i) => (
-                      <Animated.View
-                        key={i}
-                        style={[
-                          styles.eqBar,
-                          {
-                            height: isRecording ? h : Math.max(5, Math.round(h * 0.4)),
-                            backgroundColor: isTranscribing
-                              ? theme.accentAlt
-                              : isRecording
-                              ? theme.emerald
-                              : theme.muted,
-                            transform: [{ scaleY: isRecording ? pulseAnim : 1 }],
-                          },
-                        ]}
-                      />
-                    ))}
+                    {[10, 18, 28, 20, 32, 22, 16, 26, 14].map((h, i) => {
+                      const liveH = Math.max(
+                        5,
+                        Math.round(h * (meterLevel > 0.04 ? 0.35 + meterLevel * 0.9 : 0.7))
+                      );
+                      return (
+                        <Animated.View
+                          key={i}
+                          style={[
+                            styles.eqBar,
+                            {
+                              height: isRecording ? liveH : Math.max(5, Math.round(h * 0.4)),
+                              backgroundColor: isTranscribing
+                                ? theme.accentAlt
+                                : isRecording
+                                ? theme.emerald
+                                : theme.muted,
+                              transform: [{ scaleY: isRecording ? pulseAnim : 1 }],
+                            },
+                          ]}
+                        />
+                      );
+                    })}
                   </View>
                   <Text style={[styles.eqTimer, { color: theme.muted }]}>
                     {formatClock(elapsedSec)}
@@ -789,6 +859,34 @@ function VoiceFlowApp() {
             data={history}
             keyExtractor={(item) => item.id}
             contentContainerStyle={{ padding: 16, gap: 10 }}
+            ListHeaderComponent={
+              history.length > 0 ? (
+                <View style={[styles.btnRow, { marginBottom: 6 }]}>
+                  <TouchableOpacity
+                    onPress={() => handleExportHistory("json")}
+                    style={[
+                      styles.secondaryBtn,
+                      { backgroundColor: theme.card, borderColor: theme.border, paddingVertical: 8 },
+                    ]}
+                  >
+                    <Text style={[styles.secondaryBtnText, { color: theme.text, fontSize: 12 }]}>
+                      Export JSON
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => handleExportHistory("md")}
+                    style={[
+                      styles.secondaryBtn,
+                      { backgroundColor: theme.card, borderColor: theme.border, paddingVertical: 8 },
+                    ]}
+                  >
+                    <Text style={[styles.secondaryBtnText, { color: theme.text, fontSize: 12 }]}>
+                      Export Markdown
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null
+            }
             ListEmptyComponent={
               <Text style={[styles.emptyText, { color: theme.muted }]}>
                 No transcripts yet. Tap the mic to start.
@@ -1064,6 +1162,54 @@ function VoiceFlowApp() {
                   {cleanPunct ? "ON" : "OFF"}
                 </Text>
               </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={handleToggleHoldToTalk}
+                style={styles.inlineToggleRow}
+              >
+                <Text style={[styles.panelDesc, { color: theme.muted }]}>
+                  Hold-to-Talk (Push-to-Talk)
+                </Text>
+                <Text
+                  style={[
+                    styles.miniBadgeText,
+                    { color: holdToTalk ? theme.emerald : theme.muted },
+                  ]}
+                >
+                  {holdToTalk ? "ON" : "OFF"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Custom Vocabulary / Dictionary */}
+            <View
+              style={[
+                styles.panel,
+                { backgroundColor: theme.card, borderColor: theme.border },
+              ]}
+            >
+              <Text style={[styles.panelTitle, { color: theme.text }]}>
+                Custom Vocabulary
+              </Text>
+              <Text style={[styles.panelDesc, { color: theme.muted }]}>
+                Comma-separated names & terms hinted for English dictation.
+              </Text>
+              <TextInput
+                value={vocabulary}
+                onChangeText={handleSaveVocabulary}
+                placeholder={DEFAULT_VOCABULARY}
+                placeholderTextColor={theme.muted}
+                multiline
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.well,
+                    borderColor: theme.border,
+                    color: theme.text,
+                    minHeight: 56,
+                  },
+                ]}
+              />
             </View>
 
             {/* Floating Bubble */}

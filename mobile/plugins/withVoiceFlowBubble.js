@@ -77,6 +77,69 @@ class VoiceFlowAccessibilityService : AccessibilityService() {
 }
 `;
 
+const TILE_SERVICE_KT = `package com.mitesh.voiceflow
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.service.quicksettings.Tile
+import android.service.quicksettings.TileService
+import androidx.annotation.RequiresApi
+
+@RequiresApi(Build.VERSION_CODES.N)
+class VoiceFlowTileService : TileService() {
+    override fun onStartListening() {
+        super.onStartListening()
+        syncTile()
+    }
+
+    private fun syncTile() {
+        val tile = qsTile ?: return
+        tile.label = "Voice Flow"
+        tile.state = if (VoiceFlowBubbleService.isRunning) {
+            Tile.STATE_ACTIVE
+        } else {
+            Tile.STATE_INACTIVE
+        }
+        tile.updateTile()
+    }
+
+    override fun onClick() {
+        super.onClick()
+        if (!Settings.canDrawOverlays(this)) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivityAndCollapse(intent)
+            return
+        }
+
+        val serviceIntent = Intent(this, VoiceFlowBubbleService::class.java)
+        if (VoiceFlowBubbleService.isRunning) {
+            stopService(serviceIntent)
+            qsTile?.let {
+                it.state = Tile.STATE_INACTIVE
+                it.updateTile()
+            }
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
+            qsTile?.let {
+                it.state = Tile.STATE_ACTIVE
+                it.updateTile()
+            }
+        }
+    }
+}
+`;
+
 const BUBBLE_SERVICE_KT = `package com.mitesh.voiceflow
 
 import android.app.Notification
@@ -141,6 +204,7 @@ class WaveformBubbleView(context: Context) : View(context) {
 
     var state: Int = 0 // 0 = idle, 1 = recording, 2 = transcribing
     var phase: Float = 0f
+    var amplitude: Float = 0f // 0f..1f live mic metering
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -178,7 +242,10 @@ class WaveformBubbleView(context: Context) : View(context) {
 
         for (i in 0 until barCount) {
             val animFactor = when (state) {
-                1 -> 0.55f + 0.55f * abs(sin(phase + i * 0.9f))
+                1 -> {
+                    val live = if (amplitude > 0.02f) (0.45f + amplitude * 1.15f) else 0.55f
+                    (live * (0.65f + 0.55f * abs(sin(phase + i * 0.9f)))).coerceIn(0.32f, 1.35f)
+                }
                 2 -> 0.45f + 0.40f * abs(sin(phase * 1.4f + i * 0.65f))
                 else -> 1f
             }
@@ -199,7 +266,9 @@ class VoiceFlowBubbleService : Service() {
     companion object {
         private const val CHANNEL_ID = "voice_flow_bubble_channel"
         private const val NOTIFICATION_ID = 4201
+        private const val DOUBLE_TAP_WINDOW_MS = 260L
         const val ACTION_STOP_BUBBLE = "com.mitesh.voiceflow.ACTION_STOP_BUBBLE"
+        const val ACTION_TOGGLE_RECORD = "com.mitesh.voiceflow.ACTION_TOGGLE_RECORD"
         @Volatile
         var isRunning = false
     }
@@ -213,16 +282,31 @@ class VoiceFlowBubbleService : Service() {
     private var isRecording = false
     private var isTranscribing = false
     private var recordingSeconds = 0
+    private var lastTapTimeMs = 0L
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val pendingSingleTapRunnable = Runnable {
+        onBubbleTapped()
+    }
     private val executor = Executors.newSingleThreadExecutor()
     private val animRunnable = object : Runnable {
         override fun run() {
             val view = bubbleView ?: return
             if (isRecording || isTranscribing) {
-                view.phase += 0.35f
+                if (isRecording) {
+                    val amp = try {
+                        val raw = recorder?.maxAmplitude ?: 0
+                        (raw.toFloat() / 16000f).coerceIn(0f, 1f)
+                    } catch (_: Exception) {
+                        0f
+                    }
+                    view.amplitude = view.amplitude * 0.55f + amp * 0.45f
+                } else {
+                    view.amplitude = 0f
+                }
+                view.phase += 0.38f
                 view.invalidate()
-                mainHandler.postDelayed(this, 60L)
+                mainHandler.postDelayed(this, 80L)
             }
         }
     }
@@ -254,9 +338,14 @@ class VoiceFlowBubbleService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP_BUBBLE) {
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP_BUBBLE -> {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_TOGGLE_RECORD -> {
+                mainHandler.post { onBubbleTapped() }
+            }
         }
         return START_STICKY
     }
@@ -274,15 +363,26 @@ class VoiceFlowBubbleService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val stopIntent = Intent(this, VoiceFlowBubbleService::class.java).apply {
-            action = ACTION_STOP_BUBBLE
-        }
         val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         } else {
             PendingIntent.FLAG_UPDATE_CURRENT
         }
-        val stopPendingIntent = PendingIntent.getService(this, 0, stopIntent, piFlags)
+
+        val toggleIntent = Intent(this, VoiceFlowBubbleService::class.java).apply {
+            action = ACTION_TOGGLE_RECORD
+        }
+        val togglePI = PendingIntent.getService(this, 1, toggleIntent, piFlags)
+
+        val settingsIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        val settingsPI = PendingIntent.getActivity(this, 2, settingsIntent, piFlags)
+
+        val stopIntent = Intent(this, VoiceFlowBubbleService::class.java).apply {
+            action = ACTION_STOP_BUBBLE
+        }
+        val stopPI = PendingIntent.getService(this, 0, stopIntent, piFlags)
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
@@ -290,16 +390,31 @@ class VoiceFlowBubbleService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+
+        val toggleAction = Notification.Action.Builder(
+            android.R.drawable.ic_btn_speak_now,
+            "Toggle Record",
+            togglePI
+        ).build()
+
+        val settingsAction = Notification.Action.Builder(
+            android.R.drawable.ic_menu_preferences,
+            "Settings",
+            settingsPI
+        ).build()
+
         val stopAction = Notification.Action.Builder(
             android.R.drawable.ic_menu_close_clear_cancel,
-            "Stop Bubble",
-            stopPendingIntent
+            "Close Bubble",
+            stopPI
         ).build()
 
         return builder
             .setContentTitle("voice flow")
             .setContentText("Floating mic is ready. Tap to dictate.")
             .setSmallIcon(R.drawable.ic_vf_waveform)
+            .addAction(toggleAction)
+            .addAction(settingsAction)
             .addAction(stopAction)
             .setOngoing(true)
             .build()
@@ -380,7 +495,16 @@ class VoiceFlowBubbleService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        onBubbleTapped()
+                        val now = System.currentTimeMillis()
+                        if (now - lastTapTimeMs <= DOUBLE_TAP_WINDOW_MS) {
+                            mainHandler.removeCallbacks(pendingSingleTapRunnable)
+                            lastTapTimeMs = 0L
+                            closeBubbleFromDoubleTap()
+                        } else {
+                            lastTapTimeMs = now
+                            mainHandler.removeCallbacks(pendingSingleTapRunnable)
+                            mainHandler.postDelayed(pendingSingleTapRunnable, DOUBLE_TAP_WINDOW_MS)
+                        }
                     } else {
                         // Snap cleanly to nearest left/right screen edge
                         val screenW = resources.displayMetrics.widthPixels
@@ -408,6 +532,24 @@ class VoiceFlowBubbleService : Service() {
         bubbleView = view
         params = lp
         windowManager?.addView(view, lp)
+    }
+
+    private fun closeBubbleFromDoubleTap() {
+        mainHandler.removeCallbacks(pendingSingleTapRunnable)
+        mainHandler.removeCallbacks(timerRunnable)
+        mainHandler.removeCallbacks(animRunnable)
+        if (isRecording) {
+            val rec = recorder
+            recorder = null
+            isRecording = false
+            try { rec?.stop() } catch (_: Exception) {}
+            try { rec?.release() } catch (_: Exception) {}
+            try { audioFile?.delete() } catch (_: Exception) {}
+            audioFile = null
+        }
+        isRunning = false
+        showToast("Bubble closed")
+        stopSelf()
     }
 
     private fun onBubbleTapped() {
@@ -605,6 +747,7 @@ class VoiceFlowBubbleService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        mainHandler.removeCallbacks(pendingSingleTapRunnable)
         mainHandler.removeCallbacks(animRunnable)
         mainHandler.removeCallbacks(timerRunnable)
         try {
@@ -796,6 +939,23 @@ function withVoiceFlowBubble(config) {
       });
     }
 
+    if (!app.service.some((s) => s.$?.["android:name"] === ".VoiceFlowTileService")) {
+      app.service.push({
+        $: {
+          "android:name": ".VoiceFlowTileService",
+          "android:label": "Voice Flow",
+          "android:icon": "@drawable/ic_vf_waveform",
+          "android:permission": "android.permission.BIND_QUICK_SETTINGS_TILE",
+          "android:exported": "true",
+        },
+        "intent-filter": [
+          {
+            action: [{ $: { "android:name": "android.service.quicksettings.action.QS_TILE" } }],
+          },
+        ],
+      });
+    }
+
     return modConfig;
   });
 
@@ -840,6 +1000,11 @@ function withVoiceFlowBubble(config) {
       fs.writeFileSync(
         path.join(javaDir, "VoiceFlowBubbleService.kt"),
         BUBBLE_SERVICE_KT,
+        "utf8"
+      );
+      fs.writeFileSync(
+        path.join(javaDir, "VoiceFlowTileService.kt"),
+        TILE_SERVICE_KT,
         "utf8"
       );
       fs.writeFileSync(
