@@ -112,12 +112,14 @@ def _build_initial_prompt(custom_terms: Optional[Iterable[Any]] = None) -> str:
 
     def add(term: str) -> None:
         clean = term.strip()
-        if not clean:
+        if not clean or len(clean) > 40:
             return
         key = clean.lower()
-        if key not in seen:
-            seen.add(key)
-            ordered.append(clean)
+        # Anti-drift guard: never re-introduce removed "Hindi" label
+        if key in ("hindi", "hi") or key in seen:
+            return
+        seen.add(key)
+        ordered.append(clean)
 
     for term in BASE_CONTEXT_TERMS:
         add(term)
@@ -131,7 +133,8 @@ def _build_initial_prompt(custom_terms: Optional[Iterable[Any]] = None) -> str:
                 if repl:
                     add(repl)
 
-    return ", ".join(ordered[:32]) + "."
+    # Cap to 14 concise terms so prompt conditioning improves spelling without causing drift
+    return ", ".join(ordered[:14]) + "."
 
 
 def _encode_multipart(

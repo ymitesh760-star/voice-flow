@@ -158,6 +158,23 @@ function applyProperCasing(input: string): string {
   return out;
 }
 
+function sanitizePromptVocabulary(raw?: string, maxTerms = 14): string {
+  if (!raw || !raw.trim()) return "";
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,\n]+/)) {
+    const clean = part.trim();
+    if (!clean || clean.length > 40) continue;
+    const key = clean.toLowerCase();
+    // Anti-drift guard: never re-introduce removed "Hindi" label into prompt
+    if (key === "hindi" || key === "hi" || seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= maxTerms) break;
+  }
+  return out.join(", ");
+}
+
 export async function transcribeWithGroq(params: {
   uri: string;
   apiKey: string;
@@ -187,16 +204,18 @@ export async function transcribeWithGroq(params: {
   form.append("response_format", "verbose_json");
   form.append("temperature", "0");
 
+  const boundedPrompt = sanitizePromptVocabulary(params.vocabulary, 14);
   if (isHinglish) {
-    // Route Hinglish under the hood using Hindi acoustic model + custom vocabulary hints
+    // Route Hinglish under the hood using Hindi acoustic model + bounded vocabulary hints
     form.append("language", "hi");
-    if (params.vocabulary && params.vocabulary.trim()) {
-      form.append("prompt", params.vocabulary.trim());
+    if (boundedPrompt) {
+      form.append("prompt", boundedPrompt);
     }
   } else if (!isAuto) {
     form.append("language", rawLang);
-    if (rawLang === "en" && params.vocabulary && params.vocabulary.trim()) {
-      form.append("prompt", params.vocabulary.trim());
+    // Skip English bias prompt on German/Marathi/non-English languages
+    if (rawLang === "en" && boundedPrompt) {
+      form.append("prompt", boundedPrompt);
     }
   }
   // When isAuto === true: omit both `language` and `prompt` so Whisper auto-detects
