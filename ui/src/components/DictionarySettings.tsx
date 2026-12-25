@@ -9,6 +9,7 @@ import {
   type TranscriptionEngine,
 } from "../types";
 import { polishTextApi, saveEngineSettings, testGroqKeyApi } from "../lib/api";
+import { maskApiKey, setLocalGroqKey } from "../lib/groqDirect";
 
 interface DictionaryViewProps {
   entries: DictionaryEntry[];
@@ -215,17 +216,18 @@ export function SettingsView({
     setSavingKey(true);
     setKeyStatus(null);
     setKeyValid(null);
+    const trimmed = groqApiKey.trim();
     try {
-      const updated = await saveEngineSettings({
-        transcription_engine: engineMode,
-        groq_api_key: groqApiKey.trim(),
-      });
-      onGroqSaved(updated.has_groq_key, updated.groq_key_masked);
-      setKeyValid(true);
-      setKeyStatus(updated.has_groq_key ? "Saved locally" : "Cleared");
-    } catch {
-      setKeyValid(false);
-      setKeyStatus("Engine offline");
+      // Always persist locally in renderer so packaged apps work without :8765
+      setLocalGroqKey(trimmed);
+      onGroqSaved(Boolean(trimmed), maskApiKey(trimmed));
+      // Best-effort sync to local Python engine if running
+      saveEngineSettings({
+        transcription_engine: trimmed ? "groq" : engineMode,
+        groq_api_key: trimmed,
+      }).catch(() => {});
+      setKeyValid(Boolean(trimmed));
+      setKeyStatus(trimmed ? "Saved locally" : "Cleared");
     } finally {
       setSavingKey(false);
     }
@@ -243,7 +245,7 @@ export function SettingsView({
       );
     } catch {
       setKeyValid(false);
-      setKeyStatus("Engine offline");
+      setKeyStatus("Network error");
     } finally {
       setTestingKey(false);
     }

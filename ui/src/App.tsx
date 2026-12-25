@@ -32,6 +32,7 @@ import {
   transcribeAudio,
 } from "./lib/api";
 import { supabase } from "./lib/supabase";
+import { getLocalGroqKey, maskApiKey } from "./lib/groqDirect";
 import { useVoiceRecorder } from "./hooks/useVoiceRecorder";
 import { StatsStrip } from "./components/StatsStrip";
 import { HistoryFeed } from "./components/HistoryFeed";
@@ -124,9 +125,9 @@ export default function App() {
   const [engineMode, setEngineMode] = useState<TranscriptionEngine>(() =>
     localStorage.getItem(STORAGE_ENGINE_KEY) === "groq" ? "groq" : "local"
   );
-  const [groqApiKey, setGroqApiKey] = useState("");
-  const [hasSavedGroqKey, setHasSavedGroqKey] = useState(false);
-  const [groqKeyMasked, setGroqKeyMasked] = useState("");
+  const [groqApiKey, setGroqApiKey] = useState(() => getLocalGroqKey());
+  const [hasSavedGroqKey, setHasSavedGroqKey] = useState(() => Boolean(getLocalGroqKey()));
+  const [groqKeyMasked, setGroqKeyMasked] = useState(() => maskApiKey(getLocalGroqKey()));
 
   const [health, setHealth] = useState<EngineHealth | null>(null);
   const [engineOnline, setEngineOnline] = useState(false);
@@ -433,8 +434,8 @@ export default function App() {
   }
 
   const modelActive = Boolean(engineOnline && health?.model_loaded);
-  const groqReady = Boolean(engineMode === "groq" && (hasSavedGroqKey || groqApiKey.trim()));
-  const engineReady = engineMode === "groq" ? groqReady : modelActive;
+  const groqReady = Boolean(hasSavedGroqKey || groqApiKey.trim());
+  const engineReady = engineMode === "groq" ? groqReady : modelActive || groqReady;
 
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-[#0D0D0E] text-[#F4F4F5] md:flex-row">
@@ -487,15 +488,17 @@ export default function App() {
               }}
             />
             <span className="truncate">
-              {engineMode === "groq"
+              {groqReady && !modelActive
+                ? "Groq Ready"
+                : engineMode === "groq"
                 ? groqReady
-                  ? "Groq Turbo"
+                  ? "Groq Ready"
                   : "Groq · no key"
                 : modelActive
                 ? `MLX · ${health?.chip?.replace("Apple ", "") || "M4"}`
                 : engineOnline
                 ? "Engine online"
-                : "Offline"}
+                : "Engine offline"}
             </span>
           </div>
         </div>

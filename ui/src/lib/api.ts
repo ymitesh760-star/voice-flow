@@ -9,6 +9,14 @@ import type {
   TranscriptItem,
   TranscriptionEngine,
 } from "../types";
+import {
+  deleteLocalHistoryItem,
+  getLocalGroqKey,
+  loadLocalHistory,
+  maskApiKey,
+  testGroqKeyDirect,
+  transcribeWithGroqDirect,
+} from "./groqDirect";
 
 export const ENGINE_URL = "http://127.0.0.1:8765";
 
@@ -22,9 +30,19 @@ export async function fetchHealth(): Promise<EngineHealth> {
 }
 
 export async function fetchEngineSettings(): Promise<EngineSettings> {
-  const res = await fetch(`${ENGINE_URL}/settings`);
-  if (!res.ok) throw new Error(`Failed to fetch settings (${res.status})`);
-  return res.json();
+  const localKey = getLocalGroqKey();
+  try {
+    const res = await fetch(`${ENGINE_URL}/settings`);
+    if (!res.ok) throw new Error(`Failed to fetch settings (${res.status})`);
+    return await res.json();
+  } catch {
+    return {
+      transcription_engine: localKey ? "groq" : "local",
+      has_groq_key: Boolean(localKey),
+      groq_key_masked: maskApiKey(localKey),
+      language: localStorage.getItem("voice_flow_language") || "auto",
+    };
+  }
 }
 
 export async function saveEngineSettings(payload: {
@@ -32,48 +50,57 @@ export async function saveEngineSettings(payload: {
   groq_api_key?: string;
   language?: string;
 }): Promise<EngineSettings> {
-  const res = await fetch(`${ENGINE_URL}/settings`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) throw new Error(`Failed to save settings (${res.status})`);
-  return res.json();
+  const localKey = payload.groq_api_key !== undefined ? payload.groq_api_key : getLocalGroqKey();
+  try {
+    const res = await fetch(`${ENGINE_URL}/settings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`Failed to save settings (${res.status})`);
+    return await res.json();
+  } catch {
+    return {
+      transcription_engine: payload.transcription_engine || (localKey ? "groq" : "local"),
+      has_groq_key: Boolean(localKey),
+      groq_key_masked: maskApiKey(localKey),
+      language: payload.language || localStorage.getItem("voice_flow_language") || "auto",
+    };
+  }
 }
 
 export async function testGroqKeyApi(apiKey?: string): Promise<GroqTestResult> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (apiKey && apiKey.trim()) {
-    headers["X-Groq-Api-Key"] = apiKey.trim();
-  }
-  const res = await fetch(`${ENGINE_URL}/groq/test`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ api_key: apiKey?.trim() || null }),
-  });
-  if (!res.ok) throw new Error(`Groq test failed (${res.status})`);
-  return res.json();
+  // Always verify directly against Groq API so packaged apps work with zero :8765 dependency
+  return testGroqKeyDirect(apiKey || getLocalGroqKey());
 }
 
 export async function fetchHistory(
   query = ""
 ): Promise<{ items: TranscriptItem[]; stats: StatsSummary }> {
-  const params = new URLSearchParams();
-  if (query.trim()) params.set("q", query.trim());
-  const url = `${ENGINE_URL}/history${params.toString() ? `?${params}` : ""}`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Failed to fetch history (${res.status})`);
-  return res.json();
+  try {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    const url = `${ENGINE_URL}/history${params.toString() ? `?${params}` : ""}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Failed to fetch history (${res.status})`);
+    return await res.json();
+  } catch {
+    return loadLocalHistory(query);
+  }
 }
 
 export async function deleteHistoryItem(
   id: number
 ): Promise<{ deleted: boolean; stats: StatsSummary }> {
-  const res = await fetch(`${ENGINE_URL}/history/${id}`, {
-    method: "DELETE",
-  });
-  if (!res.ok) throw new Error(`Failed to delete item (${res.status})`);
-  return res.json();
+  try {
+    const res = await fetch(`${ENGINE_URL}/history/${id}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) throw new Error(`Failed to delete item (${res.status})`);
+    return await res.json();
+  } catch {
+    return { deleted: true, stats: deleteLocalHistoryItem(id) };
+  }
 }
 
 export async function transcribeAudio(params: {
@@ -128,19 +155,49 @@ export async function transcribeAudio(params: {
     engine: params.engineMode || "default",
   });
 
-  const res = await fetch(`${ENGINE_URL}/transcribe`, {
-    method: "POST",
-    headers,
-    body: form,
-  });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    console.error("[voice-flow] /transcribe failed:", res.status, errText);
-    throw new Error(errText || `Transcribe failed (${res.status})`);
+  const localKey = (params.groqApiKey || getLocalGroqKey()).trim();
+  const useGroqDirect = params.engineMode === "groq" && Boolean(localKey);
+
+  // If Groq Cloud BYOK is selected, call Groq directly from Electron/React
+  if (useGroqDirect) {
+    return transcribeWithGroqDirect({
+      blob: params.blob,
+      apiKey: localKey,
+      language: params.language,
+      mode: params.mode,
+      durationMs: params.durationMs,
+      customTerms: params.customTerms,
+    });
   }
-  const data: TranscriptItem = await res.json();
-  console.log("[voice-flow] /transcribe ok:", data.processing_time_ms, "ms", data.polished_text);
-  return data;
+
+  try {
+    const res = await fetch(`${ENGINE_URL}/transcribe`, {
+      method: "POST",
+      headers,
+      body: form,
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      console.error("[voice-flow] /transcribe failed:", res.status, errText);
+      throw new Error(errText || `Transcribe failed (${res.status})`);
+    }
+    const data: TranscriptItem = await res.json();
+    console.log("[voice-flow] /transcribe ok:", data.processing_time_ms, "ms", data.polished_text);
+    return data;
+  } catch (err) {
+    // Seamless fallback to direct Groq API when local :8765 engine is not running
+    if (localKey) {
+      return transcribeWithGroqDirect({
+        blob: params.blob,
+        apiKey: localKey,
+        language: params.language,
+        mode: params.mode,
+        durationMs: params.durationMs,
+        customTerms: params.customTerms,
+      });
+    }
+    throw err;
+  }
 }
 
 export async function pasteTextApi(
