@@ -711,13 +711,7 @@ class VoiceFlowBubbleService : Service() {
                     if (transcript.isNotBlank()) {
                         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("voice flow", transcript))
-                        if (outputMode == "auto_paste") {
-                            val pasted = VoiceFlowAccessibilityService.instance
-                                ?.pasteIntoFocusedNode(transcript) ?: false
-                            showToast(if (pasted) "Pasted ✓" else "Copied — tap Paste")
-                        } else {
-                            showToast("Copied ✓")
-                        }
+                        showToast("Copied — tap Paste")
                     } else {
                         showToast("No speech detected")
                     }
@@ -900,7 +894,8 @@ class VoiceFlowBubbleModule(reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun isAccessibilityEnabled(promise: Promise) {
-        promise.resolve(VoiceFlowAccessibilityService.instance != null)
+        // Accessibility service removed so banking apps (GPay/PhonePe/Paytm) are never blocked
+        promise.resolve(false)
     }
 
     @ReactMethod
@@ -993,31 +988,7 @@ function withVoiceFlowBubble(config) {
       });
     }
 
-    if (!app.service.some((s) => s.$?.["android:name"] === ".VoiceFlowAccessibilityService")) {
-      app.service.push({
-        $: {
-          "android:name": ".VoiceFlowAccessibilityService",
-          "android:label": "voice flow Auto-Paste",
-          "android:permission": "android.permission.BIND_ACCESSIBILITY_SERVICE",
-          "android:exported": "true",
-        },
-        "intent-filter": [
-          {
-            action: [
-              { $: { "android:name": "android.accessibilityservice.AccessibilityService" } },
-            ],
-          },
-        ],
-        "meta-data": [
-          {
-            $: {
-              "android:name": "android.accessibilityservice",
-              "android:resource": "@xml/voice_flow_accessibility",
-            },
-          },
-        ],
-      });
-    }
+    // Note: AccessibilityService intentionally NOT registered so GPay/PhonePe/Paytm/banking apps are never blocked.
 
     if (!app.service.some((s) => s.$?.["android:name"] === ".VoiceFlowTileService")) {
       app.service.push({
@@ -1067,16 +1038,6 @@ function withVoiceFlowBubble(config) {
         "utf8"
       );
 
-      fs.writeFileSync(
-        path.join(xmlDir, "voice_flow_accessibility.xml"),
-        ACCESSIBILITY_XML,
-        "utf8"
-      );
-      fs.writeFileSync(
-        path.join(javaDir, "VoiceFlowAccessibilityService.kt"),
-        ACCESSIBILITY_SERVICE_KT,
-        "utf8"
-      );
       fs.writeFileSync(
         path.join(javaDir, "VoiceFlowBubbleService.kt"),
         BUBBLE_SERVICE_KT,

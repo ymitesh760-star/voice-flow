@@ -1240,7 +1240,7 @@ function VoiceFlowApp() {
               />
             </View>
 
-            {/* Floating Bubble */}
+            {/* Voice Flow Keyboard (Primary Direct Insertion — No Accessibility Required) */}
             <View
               style={[
                 styles.panel,
@@ -1248,10 +1248,34 @@ function VoiceFlowApp() {
               ]}
             >
               <Text style={[styles.panelTitle, { color: theme.text }]}>
+                Voice Flow Keyboard (Recommended)
+              </Text>
+              <Text style={[styles.panelDesc, { color: theme.muted }]}>
+                Types directly into any app with zero Accessibility permission (safe with GPay, PhonePe & Paytm).{"\n"}
+                Enable under Languages & Input → Virtual Keyboard, then tap the globe icon (🌐).
+              </Text>
+              <TouchableOpacity
+                onPress={openKeyboardSettings}
+                style={[styles.primaryBtn, { backgroundColor: theme.primaryBg }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: theme.primaryText }]}>
+                  Enable Voice Flow Keyboard
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Floating Bubble (Copy-to-Clipboard Fallback) */}
+            <View
+              style={[
+                styles.panel,
+                { backgroundColor: theme.card, borderColor: theme.border },
+              ]}
+            >
+              <Text style={[styles.panelTitle, { color: theme.text }]}>
                 Floating Mic Bubble (Over Apps)
               </Text>
               <Text style={[styles.panelDesc, { color: theme.muted }]}>
-                Stays visible over WhatsApp, Instagram & Notes.
+                Tap to dictate over any app. Copies straight to clipboard with no Accessibility needed.
               </Text>
               <View style={styles.badgeRow}>
                 <View
@@ -1286,22 +1310,6 @@ function VoiceFlowApp() {
                     Bubble: {bubbleActive ? "Running" : "Stopped"}
                   </Text>
                 </View>
-                <View
-                  style={[
-                    styles.miniBadge,
-                    { backgroundColor: theme.well, borderColor: theme.border },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.statusDot,
-                      { backgroundColor: accessibilityOn ? theme.emerald : theme.muted },
-                    ]}
-                  />
-                  <Text style={[styles.miniBadgeText, { color: theme.text }]}>
-                    Auto-Paste: {accessibilityOn ? "ON" : "OFF"}
-                  </Text>
-                </View>
               </View>
               <View style={styles.btnRow}>
                 <TouchableOpacity
@@ -1334,42 +1342,7 @@ function VoiceFlowApp() {
                       : "Start Floating Bubble"}
                   </Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => openAccessibilitySettings().catch(() => {})}
-                  style={[
-                    styles.secondaryBtn,
-                    { backgroundColor: theme.well, borderColor: theme.border },
-                  ]}
-                >
-                  <Text style={[styles.secondaryBtnText, { color: theme.text }]}>
-                    Auto-Paste
-                  </Text>
-                </TouchableOpacity>
               </View>
-            </View>
-
-            {/* Voice Flow Keyboard */}
-            <View
-              style={[
-                styles.panel,
-                { backgroundColor: theme.card, borderColor: theme.border },
-              ]}
-            >
-              <Text style={[styles.panelTitle, { color: theme.text }]}>
-                Voice Flow Keyboard (IME)
-              </Text>
-              <Text style={[styles.panelDesc, { color: theme.muted }]}>
-                1. Open Android Keyboard settings.{"\n"}
-                2. Toggle "voice flow" ON, then switch via the globe icon (🌐).
-              </Text>
-              <TouchableOpacity
-                onPress={openKeyboardSettings}
-                style={[styles.primaryBtn, { backgroundColor: theme.primaryBg }]}
-              >
-                <Text style={[styles.primaryBtnText, { color: theme.primaryText }]}>
-                  Enable Voice Flow Keyboard
-                </Text>
-              </TouchableOpacity>
             </View>
 
             <Text style={[styles.diagText, { color: theme.muted }]}>

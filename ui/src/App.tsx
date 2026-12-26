@@ -234,18 +234,27 @@ export default function App() {
   }, []);
 
   const refreshSettings = useCallback(async () => {
+    const localKey = getLocalGroqKey();
     try {
       const s = await fetchEngineSettings();
-      setEngineMode(s.transcription_engine);
-      localStorage.setItem(STORAGE_ENGINE_KEY, s.transcription_engine);
+      const effectiveMode: TranscriptionEngine =
+        s.has_groq_key || !localKey ? s.transcription_engine : "groq";
+      setEngineMode(effectiveMode);
+      localStorage.setItem(STORAGE_ENGINE_KEY, effectiveMode);
       if (s.language) {
         setLanguage(s.language);
         localStorage.setItem(STORAGE_LANG_KEY, s.language);
       }
-      setHasSavedGroqKey(s.has_groq_key);
-      setGroqKeyMasked(s.groq_key_masked);
+      // Never wipe a locally saved Groq key when :8765 has an empty DB
+      setHasSavedGroqKey(s.has_groq_key || Boolean(localKey));
+      setGroqKeyMasked(s.groq_key_masked || maskApiKey(localKey));
     } catch {
-      // engine offline
+      if (localKey) {
+        setHasSavedGroqKey(true);
+        setGroqKeyMasked(maskApiKey(localKey));
+        setEngineMode("groq");
+        localStorage.setItem(STORAGE_ENGINE_KEY, "groq");
+      }
     }
   }, []);
 
@@ -334,7 +343,9 @@ export default function App() {
           await copyToClipboard(record.polished_text);
         }
       } catch (err: any) {
-        setErrorMsg(err?.message || "Unable to reach engine on 127.0.0.1:8765.");
+        setErrorMsg(
+          err?.message || "Add a Groq API key in Settings or start the local engine."
+        );
       } finally {
         setIsTranscribing(false);
       }

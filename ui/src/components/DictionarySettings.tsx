@@ -221,6 +221,9 @@ export function SettingsView({
       // Always persist locally in renderer so packaged apps work without :8765
       setLocalGroqKey(trimmed);
       onGroqSaved(Boolean(trimmed), maskApiKey(trimmed));
+      if (trimmed) {
+        onEngineModeChange("groq");
+      }
       // Best-effort sync to local Python engine if running
       saveEngineSettings({
         transcription_engine: trimmed ? "groq" : engineMode,
