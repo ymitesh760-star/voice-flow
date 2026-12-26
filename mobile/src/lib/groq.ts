@@ -192,7 +192,8 @@ export async function transcribeWithGroq(params: {
 
   const rawLang = (params.language || "auto").trim().toLowerCase();
   const isAuto = rawLang === "auto";
-  const isHinglish = rawLang === "hinglish" || rawLang === "hi" || rawLang === "hindi";
+  const isHinglish = rawLang === "hinglish";
+  const isHindiDevanagari = rawLang === "hi" || rawLang === "hindi";
 
   const form = new FormData();
   form.append("file", {
@@ -211,6 +212,9 @@ export async function transcribeWithGroq(params: {
     if (boundedPrompt) {
       form.append("prompt", boundedPrompt);
     }
+  } else if (isHindiDevanagari) {
+    // Explicit Hindi: keep proper Devanagari script (no Roman transliteration)
+    form.append("language", "hi");
   } else if (!isAuto) {
     form.append("language", rawLang);
     // Skip English bias prompt on German/Marathi/non-English languages
@@ -281,6 +285,10 @@ export async function transcribeWithGroq(params: {
   if (isHinglish) {
     finalText = transliterateDevanagariToRoman(rawText);
     detectedLanguage = "Hinglish";
+  } else if (isHindiDevanagari) {
+    // Preserve proper Devanagari Hindi output
+    finalText = rawText;
+    detectedLanguage = "HI";
   } else if (isAuto) {
     if (groqDetected === "german" || groqDetected === "de") {
       // Keep German untouched

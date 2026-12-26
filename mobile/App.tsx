@@ -57,9 +57,7 @@ import {
 import {
   canDrawOverlays,
   getBubbleDiagnostics,
-  isAccessibilityEnabled,
   isBubbleRunning,
-  openAccessibilitySettings,
   openOverlaySettings,
   startBubble,
   stopBubble,
@@ -165,7 +163,6 @@ function VoiceFlowApp() {
 
   const [overlayAllowed, setOverlayAllowed] = useState(false);
   const [bubbleActive, setBubbleActive] = useState(false);
-  const [accessibilityOn, setAccessibilityOn] = useState(false);
   const [outputMode, setOutputModeState] = useState<OutputMode>("auto_paste");
   const [cleanPunct, setCleanPunctState] = useState(true);
   const [vocabulary, setVocabularyState] = useState(DEFAULT_VOCABULARY);
@@ -228,7 +225,6 @@ function VoiceFlowApp() {
         syncHoldToTalk(savedHold);
         canDrawOverlays().then(setOverlayAllowed).catch(() => {});
         isBubbleRunning().then(setBubbleActive).catch(() => {});
-        isAccessibilityEnabled().then(setAccessibilityOn).catch(() => {});
         if (savedHist[0]) {
           setLatestText(savedHist[0].text);
           setLatestLatency(savedHist[0].latencyMs);
@@ -252,7 +248,6 @@ function VoiceFlowApp() {
           .then(setOverlayAllowed)
           .catch((err) => console.warn("[voice-flow] overlay check failed:", err));
         isBubbleRunning().then(setBubbleActive).catch(() => {});
-        isAccessibilityEnabled().then(setAccessibilityOn).catch(() => {});
       }
     });
     return () => sub.remove();

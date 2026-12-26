@@ -8,15 +8,6 @@ const path = require("path");
 
 const PACKAGE_DIR_REL = "com/mitesh/voiceflow";
 
-const ACCESSIBILITY_XML = `<?xml version="1.0" encoding="utf-8"?>
-<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeViewFocused|typeWindowStateChanged"
-    android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagDefault"
-    android:canRetrieveWindowContent="true"
-    android:notificationTimeout="100" />
-`;
-
 const NOTIFICATION_ICON_XML = `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
@@ -29,52 +20,6 @@ const NOTIFICATION_ICON_XML = `<?xml version="1.0" encoding="utf-8"?>
     <path android:fillColor="#FFFFFF" android:pathData="M14,7h2v10h-2z" />
     <path android:fillColor="#FFFFFF" android:pathData="M18,9.5h2v5h-2z" />
 </vector>
-`;
-
-const ACCESSIBILITY_SERVICE_KT = `package com.mitesh.voiceflow
-
-import android.accessibilityservice.AccessibilityService
-import android.os.Bundle
-import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityNodeInfo
-
-class VoiceFlowAccessibilityService : AccessibilityService() {
-    companion object {
-        @Volatile
-        var instance: VoiceFlowAccessibilityService? = null
-    }
-
-    override fun onServiceConnected() {
-        super.onServiceConnected()
-        instance = this
-    }
-
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // No-op; used on demand when inserting dictated text.
-    }
-
-    override fun onInterrupt() {
-        // No-op
-    }
-
-    override fun onDestroy() {
-        instance = null
-        super.onDestroy()
-    }
-
-    fun pasteIntoFocusedNode(text: String): Boolean {
-        val root = rootInActiveWindow ?: return false
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        // Try ACTION_PASTE first (uses clipboard already set by VoiceFlowBubbleService)
-        val pasted = focused.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-        if (pasted) return true
-        // Fallback to ACTION_SET_TEXT
-        val args = Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-        }
-        return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-    }
-}
 `;
 
 const TILE_SERVICE_KT = `package com.mitesh.voiceflow
@@ -763,7 +708,9 @@ class VoiceFlowBubbleService : Service() {
             addField("temperature", "0")
 
             val langClean = language.trim().lowercase()
-            if (langClean.isNotEmpty() && langClean != "auto" && langClean != "hinglish") {
+            if (langClean == "hinglish") {
+                addField("language", "hi")
+            } else if (langClean.isNotEmpty() && langClean != "auto") {
                 addField("language", langClean)
             }
 
@@ -1010,7 +957,7 @@ function withVoiceFlowBubble(config) {
     return modConfig;
   });
 
-  // 2. Write Kotlin service, accessibility service, native module, and XML
+  // 2. Write Kotlin service, tile service, native module, and XML
   config = withDangerousMod(config, [
     "android",
     async (modConfig) => {

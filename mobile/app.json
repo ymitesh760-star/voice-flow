@@ -2,7 +2,7 @@
   "expo": {
     "name": "voice flow",
     "slug": "voice-flow",
-    "version": "0.1.0",
+    "version": "1.1.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0C0C0E",
@@ -15,7 +15,7 @@
     "newArchEnabled": true,
     "android": {
       "package": "com.mitesh.voiceflow",
-      "versionCode": 2,
+      "versionCode": 3,
       "backgroundColor": "#0C0C0E",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",

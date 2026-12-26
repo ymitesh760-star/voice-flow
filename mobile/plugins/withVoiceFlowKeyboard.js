@@ -20,39 +20,162 @@ const METHOD_XML = `<?xml version="1.0" encoding="utf-8"?>
 </input-method>
 `;
 
+const KB_BG_XML = `<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#1F2430" />
+        </shape>
+    </item>
+    <item android:top="1dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#0B0D12" />
+        </shape>
+    </item>
+</layer-list>
+`;
+
+const KB_PILL_XML = `<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#141821" />
+    <stroke android:width="1dp" android:color="#262C3A" />
+    <corners android:radius="999dp" />
+</shape>
+`;
+
+const KB_KEY_XML = `<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33FFFFFF">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#161A24" />
+            <stroke android:width="1dp" android:color="#262C3A" />
+            <corners android:radius="15dp" />
+        </shape>
+    </item>
+</ripple>
+`;
+
+const KB_MIC_IDLE_XML = `<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33000000">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:startColor="#22C55E" android:endColor="#16A34A" android:angle="0" />
+            <corners android:radius="28dp" />
+        </shape>
+    </item>
+</ripple>
+`;
+
+const KB_MIC_ACTIVE_XML = `<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33000000">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#FACC15" />
+            <corners android:radius="28dp" />
+        </shape>
+    </item>
+</ripple>
+`;
+
+const KB_ENTER_XML = `<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33000000">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#22C55E" />
+            <corners android:radius="15dp" />
+        </shape>
+    </item>
+</ripple>
+`;
+
 const KEYBOARD_LAYOUT_XML = `<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#0C0C0E"
-    android:gravity="center_vertical"
+    android:background="@drawable/vf_kb_bg"
     android:orientation="vertical"
     android:paddingLeft="10dp"
     android:paddingTop="10dp"
     android:paddingRight="10dp"
     android:paddingBottom="14dp">
 
-    <TextView
-        android:id="@+id/vf_status_text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
-        android:gravity="center"
-        android:text="voice flow · Tap mic to dictate"
-        android:textColor="#8A8A91"
-        android:textSize="12sp" />
-
+    <!-- Top Utility Strip (~34dp) -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="52dp"
+        android:layout_height="34dp"
+        android:layout_marginBottom="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="voice flow"
+            android:textColor="#F5F5F7"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/vf_lang_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="8dp"
+            android:background="@drawable/vf_kb_pill"
+            android:paddingLeft="10dp"
+            android:paddingTop="3dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="3dp"
+            android:text="Auto"
+            android:textColor="#C9CED8"
+            android:textSize="11sp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/vf_status_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/vf_kb_pill"
+            android:paddingLeft="10dp"
+            android:paddingTop="3dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="3dp"
+            android:text="Groq Ready"
+            android:textColor="#22C55E"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Primary Large Capsule Mic Row -->
+    <Button
+        android:id="@+id/vf_btn_mic"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/vf_kb_mic_idle"
+        android:elevation="2dp"
+        android:stateListAnimator="@null"
+        android:text="Tap to Dictate"
+        android:textAllCaps="false"
+        android:textColor="#0B0D12"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <!-- Bottom Rounded Keycap Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/vf_btn_globe"
-            android:layout_width="48dp"
+            android:layout_width="50dp"
             android:layout_height="44dp"
-            android:backgroundTint="#18181B"
+            android:background="@drawable/vf_kb_key"
+            android:stateListAnimator="@null"
             android:text="🌐"
             android:textAllCaps="false"
             android:textColor="#F5F5F7"
@@ -62,32 +185,23 @@ const KEYBOARD_LAYOUT_XML = `<?xml version="1.0" encoding="utf-8"?>
             android:id="@+id/vf_btn_space"
             android:layout_width="0dp"
             android:layout_height="44dp"
-            android:layout_marginLeft="6dp"
-            android:layout_marginRight="6dp"
+            android:layout_marginLeft="8dp"
+            android:layout_marginRight="8dp"
             android:layout_weight="1"
-            android:backgroundTint="#18181B"
+            android:background="@drawable/vf_kb_key"
+            android:stateListAnimator="@null"
             android:text="space"
             android:textAllCaps="false"
-            android:textColor="#F5F5F7"
+            android:textColor="#9AA1B2"
             android:textSize="12sp" />
 
         <Button
-            android:id="@+id/vf_btn_mic"
-            android:layout_width="96dp"
-            android:layout_height="46dp"
-            android:backgroundTint="#22C55E"
-            android:text="Mic"
-            android:textAllCaps="false"
-            android:textColor="#0C0C0E"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <Button
             android:id="@+id/vf_btn_backspace"
-            android:layout_width="48dp"
+            android:layout_width="52dp"
             android:layout_height="44dp"
-            android:layout_marginLeft="6dp"
-            android:backgroundTint="#18181B"
+            android:layout_marginRight="8dp"
+            android:background="@drawable/vf_kb_key"
+            android:stateListAnimator="@null"
             android:text="⌫"
             android:textAllCaps="false"
             android:textColor="#F5F5F7"
@@ -95,14 +209,15 @@ const KEYBOARD_LAYOUT_XML = `<?xml version="1.0" encoding="utf-8"?>
 
         <Button
             android:id="@+id/vf_btn_enter"
-            android:layout_width="48dp"
+            android:layout_width="54dp"
             android:layout_height="44dp"
-            android:layout_marginLeft="6dp"
-            android:backgroundTint="#18181B"
+            android:background="@drawable/vf_kb_enter"
+            android:stateListAnimator="@null"
             android:text="↵"
             android:textAllCaps="false"
-            android:textColor="#F5F5F7"
-            android:textSize="16sp" />
+            android:textColor="#0B0D12"
+            android:textSize="17sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>
 `;
@@ -140,15 +255,32 @@ class VoiceFlowInputMethodService : InputMethodService() {
     private var isTranscribing = false
 
     private var statusView: TextView? = null
+    private var langPillView: TextView? = null
     private var micButton: Button? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
 
+    private fun formatLangPill(code: String): String {
+        return when (code.trim().lowercase()) {
+            "hinglish" -> "Hinglish · Roman"
+            "hi" -> "HI"
+            "mr" -> "MR"
+            "en" -> "EN"
+            "auto" -> "Auto"
+            else -> code.uppercase().take(4)
+        }
+    }
+
     override fun onCreateInputView(): View {
         val view = layoutInflater.inflate(R.layout.voice_flow_keyboard, null)
         statusView = view.findViewById(R.id.vf_status_text)
+        langPillView = view.findViewById(R.id.vf_lang_pill)
         micButton = view.findViewById(R.id.vf_btn_mic)
+
+        val prefs = getSharedPreferences("voice_flow_prefs", Context.MODE_PRIVATE)
+        val savedLang = prefs.getString("language", "auto") ?: "auto"
+        langPillView?.text = formatLangPill(savedLang)
 
         val btnGlobe: Button = view.findViewById(R.id.vf_btn_globe)
         val btnSpace: Button = view.findViewById(R.id.vf_btn_space)
@@ -192,10 +324,14 @@ class VoiceFlowInputMethodService : InputMethodService() {
 
     private fun updateIdleUI(status: String) {
         mainHandler.post {
+            val prefs = getSharedPreferences("voice_flow_prefs", Context.MODE_PRIVATE)
+            val savedLang = prefs.getString("language", "auto") ?: "auto"
+            langPillView?.text = formatLangPill(savedLang)
             statusView?.text = status
-            micButton?.text = "Mic"
-            micButton?.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#22C55E"))
-            micButton?.setTextColor(Color.parseColor("#0C0C0E"))
+            statusView?.setTextColor(Color.parseColor(if (status.contains("Error") || status.contains("add Groq")) "#FACC15" else "#22C55E"))
+            micButton?.text = "Tap to Dictate"
+            micButton?.setBackgroundResource(R.drawable.vf_kb_mic_idle)
+            micButton?.setTextColor(Color.parseColor("#0B0D12"))
         }
     }
 
@@ -231,10 +367,11 @@ class VoiceFlowInputMethodService : InputMethodService() {
             isRecording = true
 
             mainHandler.post {
-                statusView?.text = "Listening… tap Stop when done"
-                micButton?.text = "Stop"
-                micButton?.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#F4F4F5"))
-                micButton?.setTextColor(Color.parseColor("#0C0C0E"))
+                statusView?.text = "Listening…"
+                statusView?.setTextColor(Color.parseColor("#FACC15"))
+                micButton?.text = "Listening… Tap to Stop"
+                micButton?.setBackgroundResource(R.drawable.vf_kb_mic_active)
+                micButton?.setTextColor(Color.parseColor("#0B0D12"))
             }
         } catch (e: Exception) {
             isRecording = false
@@ -263,9 +400,10 @@ class VoiceFlowInputMethodService : InputMethodService() {
         isTranscribing = true
         mainHandler.post {
             statusView?.text = "Transcribing…"
-            micButton?.text = "…"
-            micButton?.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#F59E0B"))
-            micButton?.setTextColor(Color.parseColor("#0C0C0E"))
+            statusView?.setTextColor(Color.parseColor("#63D8FF"))
+            micButton?.text = "Transcribing…"
+            micButton?.setBackgroundResource(R.drawable.vf_kb_mic_active)
+            micButton?.setTextColor(Color.parseColor("#0B0D12"))
         }
 
         val prefs = getSharedPreferences("voice_flow_prefs", Context.MODE_PRIVATE)
@@ -328,7 +466,10 @@ class VoiceFlowInputMethodService : InputMethodService() {
             addField("temperature", "0")
 
             val langClean = language.trim().lowercase()
-            if (langClean.isNotEmpty() && langClean != "auto" && langClean != "hinglish") {
+            val isHinglish = langClean == "hinglish"
+            if (isHinglish) {
+                addField("language", "hi")
+            } else if (langClean.isNotEmpty() && langClean != "auto") {
                 addField("language", langClean)
             }
 
@@ -516,6 +657,7 @@ function withVoiceFlowKeyboard(config) {
       );
       const xmlDir = path.join(resDir, "xml");
       const layoutDir = path.join(resDir, "layout");
+      const drawableDir = path.join(resDir, "drawable");
       const javaDir = path.join(
         modConfig.modRequest.platformProjectRoot,
         "app/src/main/java",
@@ -524,7 +666,15 @@ function withVoiceFlowKeyboard(config) {
 
       ensureDir(xmlDir);
       ensureDir(layoutDir);
+      ensureDir(drawableDir);
       ensureDir(javaDir);
+
+      fs.writeFileSync(path.join(drawableDir, "vf_kb_bg.xml"), KB_BG_XML, "utf8");
+      fs.writeFileSync(path.join(drawableDir, "vf_kb_pill.xml"), KB_PILL_XML, "utf8");
+      fs.writeFileSync(path.join(drawableDir, "vf_kb_key.xml"), KB_KEY_XML, "utf8");
+      fs.writeFileSync(path.join(drawableDir, "vf_kb_mic_idle.xml"), KB_MIC_IDLE_XML, "utf8");
+      fs.writeFileSync(path.join(drawableDir, "vf_kb_mic_active.xml"), KB_MIC_ACTIVE_XML, "utf8");
+      fs.writeFileSync(path.join(drawableDir, "vf_kb_enter.xml"), KB_ENTER_XML, "utf8");
 
       fs.writeFileSync(path.join(xmlDir, "voice_flow_method.xml"), METHOD_XML, "utf8");
       fs.writeFileSync(
