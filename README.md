@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | **macOS** (Apple Silicon) | [Download `.dmg` (`arm64`)](https://github.com/ymitesh760-star/voice-flow/releases/download/v1.1.1/voice.flow-1.1.1-arm64.dmg) | Apple Silicon (`M1`–`M4`) · Direct Groq BYOK + optional local `mlx-whisper` |
 | **Windows** (x64) | [Download `.exe` (`x64`)](https://github.com/ymitesh760-star/voice-flow/releases/download/v1.1.1/voice.flow.Setup.1.1.1.exe) | NSIS installer · Direct Groq BYOK |
-| **Android** (`.apk`) | [Releases](https://github.com/ymitesh760-star/voice-flow/releases/latest) | Direct APK install · Voice Flow Keyboard (IME) + Floating Bubble |
+| **Android** (`.apk`) | [voice-flow-1.1.1.apk](https://github.com/ymitesh760-star/voice-flow/releases/download/v1.1.1/voice-flow-1.1.1.apk) | Direct APK install · Voice Flow Keyboard (IME) + Floating Bubble |
 
 See **[All Releases](https://github.com/ymitesh760-star/voice-flow/releases/latest)** for all published binaries and release notes.
 
