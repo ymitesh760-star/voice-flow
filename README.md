@@ -2,18 +2,18 @@
 
 100% free, local-first AI voice-to-text dictation app with optional BYOK Groq Whisper cloud speed across macOS, Windows, and Android.
 
-![Release v1.1.0](https://img.shields.io/badge/release-v1.1.0-22C55E)
+![Release v1.1.1](https://img.shields.io/badge/release-v1.1.1-22C55E)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20arm64%20%7C%20Windows%20x64%20%7C%20Android-18181B)
 ![ASR](https://img.shields.io/badge/ASR-mlx--whisper%20%2B%20Groq%20v3--turbo-7857FF)
 
 ---
 
-## Downloads (v1.1.0)
+## Downloads (v1.1.1)
 
 | Platform | Download | Size / Status |
 | --- | --- | --- |
-| **macOS** (Apple Silicon) | [Download `.dmg`](https://github.com/ymitesh760-star/voice-flow/releases/download/v1.1.0/voice.flow-0.1.0-arm64.dmg) | ~102 MB · Live (`arm64`) |
-| **Windows** (x64) | [Download `.exe`](https://github.com/ymitesh760-star/voice-flow/releases/download/v1.1.0/voice.flow.Setup.0.1.0.exe) | ~88 MB · Live (`x64`) |
+| **macOS** (Apple Silicon) | [Download `.dmg`](https://github.com/ymitesh760-star/voice-flow/releases/download/v1.1.1/voice.flow-1.1.1-arm64.dmg) | ~102 MB · Live (`arm64`) |
+| **Windows** (x64) | [Download `.exe`](https://github.com/ymitesh760-star/voice-flow/releases/download/v1.1.1/voice.flow.Setup.1.1.1.exe) | ~88 MB · Live (`x64`) |
 | **Android** (`.apk`) | Deferred until EAS free quota reset on **Jan 1, 2027** | `mobile/` untouched |
 
 See **[All Releases](https://github.com/ymitesh760-star/voice-flow/releases/latest)** for release notes and previous builds.

@@ -1,7 +1,7 @@
 {
   "name": "voice-flow-ui",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.1.1",
   "description": "100% free, local-first macOS AI voice-to-text dictation app.",
   "author": "Mitesh Yadav",
   "type": "module",
