@@ -26,7 +26,9 @@
         "SYSTEM_ALERT_WINDOW",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_MICROPHONE",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },
     "ios": {
@@ -48,8 +50,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "4c240518-add5-423a-b6af-2c2ce1169606"
+        "projectId": "18694605-2076-44a0-8205-d7e7f06e212e"
       }
-    }
+    },
+    "owner": "mitesh75s-team"
   }
 }
